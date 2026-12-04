@@ -39,6 +39,12 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
   - OUT rows (right column) display `Connector - Signal - Port`, anchor on the right edge.
   - (BIDIR was dropped in feedback round 1: e.g. Ethernet is simply placed in whichever column suits the drawing.)
 
+### Patch panels (Phase 3 round 4)
+- Block **Kind**: Device (IN / OUT columns) or **Patch panel** (library **New panel** button, or the Kind field in the block editor). A patch panel isn't an electronic device: no IN / OUT columns, one row per port, and a line can attach on **either side** of each row.
+- Fields: manufacturer, model, rack size (as other blocks; defaults to 1RU full width), **grid rows × columns** (e.g. 2×12, 2×16, 1×24) which gives the port count, one signal type and one connector for all ports, and the port names (default 1…N; rename per job with "Edit ports — this instance"). Front / rear connector differences are deliberately not modelled.
+- Schematic: header Manufacturer | Model, port names centred in their rows, footer = friendly name only. Hiding a row hides both sides. The rack elevation draws the panel like any other unit (no recreated connector faces: import a vector picture of the panel instead if needed). The grid is stored and not drawn.
+- Model: `BlockDef.panel = { rows, cols }`; ports are stored as pairs `left[i]` / `right[i]` with the same name, signal and connector (`makePanelPorts` in `model/project.ts`), so ports, lines, tags, cable list and equipment list work unchanged. Library CSV/XLSX: Column = `PANEL` (one row per port) and a **Panel Grid** column (`2x12`); a grid with no port rows gets numbered ports.
+
 ### Editor (subwindow showing a live preview of the final block)
 - Spreadsheet-style grid per column: add, delete, move/swap, copy/cut/paste rows; multi-select; undo/redo.
 - Paste rows directly from Excel / tab-separated text.
@@ -91,6 +97,12 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - **Range connect**: select a run of ports on block A and a run on block B → connect them pairwise in order.
 - **Snakes** (bundles): manual "Bundle" command on selected lines. Allowed only when: same signal type, ≥4 lines, same two devices. Each line keeps its own short leg + full label at each end; only the trunk between breakouts becomes one heavier line.
 
+### Open ends (Phase 3 round 4)
+- For mapping existing systems: a line from a port whose far end **isn't known yet**. It ends in a bold **severed mark** (`—— //`, red by default, colour in its properties) — printed in the PDF too — and is listed in the cable list with To = "(unknown)" (each open end its own cable).
+- Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply).
+- Found where it goes: **drag the severed end onto a port** (or a shape / reference tag) — the line keeps its id, label and style and reroutes; or **Make reference tag…** (open-end or line properties) turns it into an off-page tag and opens the device/port picker (Cancel = back to an open end).
+- Deleting the line deletes its open end; open ends go with their block like tags. Model: a `TagObj` with `open: true` and no target (lines can't start from it; dragging it moves it).
+
 ## 7. Devices across pages & reference tags
 
 - A placed block is an instance of a **project device**. The same device can appear on multiple pages; renaming it updates every instance. Ports connected on another page show a small "used elsewhere" marker.
@@ -138,6 +150,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 1 feedback (see §11)
 - [x] Round 2 feedback (see §11)
 - [x] Round 3 feedback (see §11)
+- [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
 
 ## 10. Implementation notes (decisions made while building)
@@ -236,6 +249,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 4** (all addressed): **open ends** — lines from a port whose far end isn't known yet, with a bold red severed `//` end (printed), a toolbar toggle choosing whether a line let go on empty space makes a reference tag or an open end, batch "Add open ends" for selected ports, drag the end onto a port when found or turn it into a reference tag (§6) · **patch panels** — block kind with rows instead of IN / OUT columns, lines on either side, grid rows × columns gives the port count, manufacturer / model / signal / connector / rack size / friendly name as other blocks, CSV/XLSX support (§3). Decisions: no per-port front/rear connector types; no drawn connector faces in the rack elevation.
 
 **Phase 3 — round 3** (all addressed): duplicate / copy of racks and rack components fixed (components have no device — the copy crashed); a duplicated unit goes into the nearest free space of the same rack, a duplicated rack gets the next tag (AV1 → AV2) · equipment list: Qty column plus a tally of racks (by size) and rack components (by type, U and width) with the racks they're in · “Rectangle” spelled out · panels / toolbar a shade darker (`--panel` #e3e8ee) · rack title stays centred on the rack, and the front view no longer moves when labels, the side view or deep gear grow the drawing to the left (`RackObj.fx`) · face-picture properties show the ideal picture size and proportion · Settings ▾ “App preferences…” · an icon on every toolbar button (`ui/icons.tsx`) · shortcuts: Text **A**, Rectangle R, Ellipse E, Container **N**, Callout **C**, Bubble **B**, Line **L**; Image button “Image/PDF” (no shortcut); rack **K** removed · “Snap to grid” as one label, Guides without a sub-label · Arrange (and line arranging) below the properties after a rule and 50 px · rack size is just a typed field · block editor mounting “Rack-mounted / Not rack-mounted” · Tips: light-bulb icon and the full keyboard-shortcut list.
 

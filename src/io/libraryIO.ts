@@ -3,11 +3,13 @@
 // (Rack Units, Rack Width, Depth, and Width / Height in inches for shelf gear). An old "Default Name" column is ignored.
 // (an older 'Direction' column is accepted on import and only used when Column is missing).
 // A block with no ports is written as a single row with the port fields empty.
+// Patch panels: Column = PANEL (one row per port) and "Panel Grid" = rows x columns (e.g. 2x12).
 import * as XLSX from 'xlsx';
 import type { BlockDef, PortDef } from '../model/types';
 import { newId } from '../model/ids';
+import { makePanelPorts } from '../model/project';
 
-export const LIB_HEADERS = ['Manufacturer', 'Model', 'Column', 'Port', 'Signal', 'Connector', 'Rack Units', 'Rack Width', 'Depth (in)', 'Width (in)', 'Height (in)'];
+export const LIB_HEADERS = ['Manufacturer', 'Model', 'Column', 'Port', 'Signal', 'Connector', 'Rack Units', 'Rack Width', 'Depth (in)', 'Width (in)', 'Height (in)', 'Panel Grid'];
 
 export function libraryToRows(lib: BlockDef[]): string[][] {
   const rows: string[][] = [LIB_HEADERS];
@@ -18,9 +20,14 @@ export function libraryToRows(lib: BlockDef[]): string[][] {
     const rack = d.rack
       ? [String(d.rack.ru), d.rack.width ?? 'full', d.rack.depth ? String(d.rack.depth) : '', custom ? String(d.rack.w ?? '') : '', custom ? String(d.rack.h ?? '') : '']
       : ['', '', '', '', ''];
-    if (!d.left.length && !d.right.length) rows.push([...base, '', '', '', '', ...rack]);
-    for (const p of d.left) rows.push([...base, 'IN', p.name, p.signal, p.connector, ...rack]);
-    for (const p of d.right) rows.push([...base, 'OUT', p.name, p.signal, p.connector, ...rack]);
+    if (d.panel) {
+      const grid = `${d.panel.rows}x${d.panel.cols}`;
+      for (const p of d.left) rows.push([...base, 'PANEL', p.name, p.signal, p.connector, ...rack, grid]);
+      continue;
+    }
+    if (!d.left.length && !d.right.length) rows.push([...base, '', '', '', '', ...rack, '']);
+    for (const p of d.left) rows.push([...base, 'IN', p.name, p.signal, p.connector, ...rack, '']);
+    for (const p of d.right) rows.push([...base, 'OUT', p.name, p.signal, p.connector, ...rack, '']);
   }
   return rows;
 }
@@ -46,6 +53,7 @@ export function rowsToLibrary(rows: unknown[][]): BlockDef[] {
   const iRu = col(['rack units', 'ru', 'rack unit'], -1);
   const iRw = col(['rack width', 'width'], -1);
   const iDepth = col(['depth (in)', 'depth', 'depth in'], -1);
+  const iGrid = col(['panel grid', 'grid', 'panel'], -1);
   const byKey = new Map<string, BlockDef>();
   const out: BlockDef[] = [];
   for (const r of rows.slice(hasHeader ? 1 : 0)) {
@@ -71,16 +79,37 @@ export function rowsToLibrary(rows: unknown[][]): BlockDef[] {
         def.rack.h = Number(g(iH)) || 1.75;
       }
     }
+    const gm = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(g(iGrid));
+    if (gm && !def.panel) def.panel = { rows: Math.max(1, Number(gm[1])), cols: Math.max(1, Number(gm[2])) };
     const portName = g(iPort);
     if (!portName && !g(iSig) && !g(iCon)) continue;
     const dirRaw = g(iDir);
     const colRaw = g(iCol).toUpperCase();
+    if (colRaw === 'PANEL' || def.panel) {
+      // Patch panel port: one row each side.
+      const p = { name: portName, signal: g(iSig).toUpperCase(), connector: g(iCon) };
+      def.left.push({ id: newId('pt'), ...p, dir: 'IN' });
+      def.right.push({ id: newId('pt'), ...p, dir: 'OUT' });
+      def.panel ??= { rows: 1, cols: 0 };
+      continue;
+    }
     let side: 'L' | 'R';
     if (colRaw === 'IN' || colRaw === 'L' || colRaw === 'LEFT') side = 'L';
     else if (colRaw === 'OUT' || colRaw === 'R' || colRaw === 'RIGHT') side = 'R';
     else side = dirRaw.toUpperCase() === 'OUT' ? 'R' : 'L';
     const p: PortDef = { id: newId('pt'), name: portName, signal: g(iSig).toUpperCase(), connector: g(iCon), dir: side === 'L' ? 'IN' : 'OUT' };
     (side === 'L' ? def.left : def.right).push(p);
+  }
+  // Panels: a grid without port rows gets numbered ports; port rows without a grid make one row of them.
+  for (const d of out) {
+    if (!d.panel) continue;
+    if (!d.left.length) Object.assign(d, makePanelPorts(d, d.panel.rows, d.panel.cols, '', ''));
+    else if (d.panel.cols === 0 || d.panel.rows * d.panel.cols !== d.left.length) {
+      const g = d.panel.rows * d.panel.cols === d.left.length ? d.panel : { rows: d.panel.cols === 0 ? 1 : d.panel.rows, cols: 0 };
+      if (g.cols === 0) g.cols = Math.ceil(d.left.length / g.rows);
+      d.panel = { rows: g.rows, cols: g.cols };
+    }
+    d.rack ??= { ru: 1, width: 'full' };
   }
   return out;
 }

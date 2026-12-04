@@ -207,7 +207,7 @@ function LibraryTab() {
             <div className="man">{d.manufacturer || '—'}</div>
             <div className="model">{d.model || '(no model)'}</div>
             <div className="meta">
-              {d.left.length} in · {d.right.length} out
+              {d.panel ? `patch panel · ${d.panel.rows}×${d.panel.cols} = ${d.left.length} ports` : `${d.left.length} in · ${d.right.length} out`}
             </div>
           </div>
         ))}
@@ -215,6 +215,9 @@ function LibraryTab() {
       </div>
       <div className="btnrow">
         <button onClick={() => setState({ modal: { kind: 'blockEditor', target: 'library', defId: null } })}>New</button>
+        <button title="New patch panel: rows of ports with lines on either side (no IN / OUT columns)" onClick={() => setState({ modal: { kind: 'blockEditor', target: 'library', defId: null, panel: true } })}>
+          New panel
+        </button>
         <button disabled={!selected} onClick={() => selected && setState({ modal: { kind: 'blockEditor', target: 'library', defId: selected.id } })}>
           Edit
         </button>

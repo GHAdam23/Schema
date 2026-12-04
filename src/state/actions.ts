@@ -28,11 +28,11 @@ import { isPortEndpoint } from '../model/types';
 import { newId } from '../model/ids';
 import { cloneDef, newPage } from '../model/project';
 import { DEFAULT_BLOCK_BORDER, DEFAULT_LINE, DEFAULT_RECT_BORDER, drawingArea } from '../model/defaults';
-import { blockFor, blockLayout, findPort, portAnchor } from '../model/blockGeometry';
+import { blockFor, blockLayout, findPort, panelPartner, portAnchor } from '../model/blockGeometry';
 import { LINE_H, lineBox, lineEnds } from '../model/glue';
 import { axisOf, objBounds, resolveEndpoint, resolvePageRoutes, straightenDelta, type ResolvedRoute } from '../model/routing';
 import { isBox, normDeg, rotOf } from '../model/geom';
-import { devicePages, tagRowFit, tagSize, tagTargetPage, tagText } from '../model/tags';
+import { devicePages, openEndSize, tagRowFit, tagSize, tagTargetPage, tagText } from '../model/tags';
 import { calloutTip, labelBox, labelBoxes, labelTAt, withLabelT, type LabelBox } from '../render/buildPage';
 import { currentPage, defaultLabel, getState, labelLast, nextLabel, setState, toast, updateProject, type PortRef } from './store';
 import { saveLibrary } from '../io/libraryStore';
@@ -456,6 +456,107 @@ export function addTag(x: number, y: number, target: TagObj['target'] = null, re
   return o.id;
 }
 
+/** Default colour of an open end's severed mark. */
+export const OPEN_END_COLOR = '#d00000';
+/** How far an open end sits from its port when it isn't placed by hand. */
+export const OPEN_STUB = 54;
+
+/**
+ * Lines whose far end isn't known yet: from each port a line to an open end (severed mark).
+ * Without x/y the open end goes OPEN_STUB out from the port, level with it. One history step.
+ */
+export function addOpenEnds(items: { objId: Id; portId: Id; x?: number; y?: number }[]): Id[] {
+  const s = getState();
+  const pg = currentPage(s);
+  const made: Id[] = [];
+  const lines: Id[] = [];
+  const names: string[] = [];
+  for (const it of items) {
+    const o = pg.objects.find((x) => x.id === it.objId);
+    if (o?.kind !== 'block') continue;
+    const a = portAnchor(s.project, o, it.portId);
+    if (!a) continue;
+    const fit = tagRowFit(o.scale);
+    const tag: TagObj = {
+      id: newId('ob'),
+      kind: 'tag',
+      x: 0,
+      y: 0,
+      target: null,
+      dir: 'auto',
+      showPort: true,
+      note: '',
+      fontSize: fit.fontSize,
+      height: fit.height,
+      border: { color: OPEN_END_COLOR, width: 0.75, dash: 'solid' },
+      fill: null,
+      open: true,
+    };
+    const sz = openEndSize(tag);
+    const left = it.x !== undefined ? it.x < a.x : a.dir[0] < 0;
+    const ex = it.x ?? a.x + (left ? -1 : 1) * OPEN_STUB * o.scale;
+    const ey = it.y ?? a.y;
+    tag.x = left ? ex - sz.w : ex;
+    tag.y = ey - sz.h / 2;
+    if (!made.length) nextLabel('Open end');
+    updateProject((d) => void pageDraft(d).objects.push(tag as Draft<TagObj>), made.length === 0);
+    const cid = connect({ objId: it.objId, portId: it.portId }, { objId: tag.id, fx: left ? 1 : 0, fy: 0.5 }, { record: false, quiet: true });
+    made.push(tag.id);
+    if (cid) lines.push(cid);
+    names.push(`${s.project.devices[o.deviceId]?.name ?? ''} ${a.port.name}`.trim());
+  }
+  if (made.length) labelLast(made.length > 1 ? `${made.length} open ends (${names[0]} … ${names[names.length - 1]})` : `Open end at ${names[0]}`, names.length > 1 ? names : undefined);
+  setState({ selection: lines.length ? lines : made, selectedPorts: [] });
+  return made;
+}
+
+/**
+ * The far end of an open-ended line has been found: the line now goes to `to` (a port, a shape or a
+ * tag) and the open end is removed. The line keeps its id, label and style. Returns false if not possible.
+ */
+export function connectOpenEnd(tagId: Id, to: Endpoint, record = true): boolean {
+  const s = getState();
+  const pg = currentPage(s);
+  const c = pg.connections.find((x) => x.from.objId === tagId || x.to.objId === tagId);
+  if (!c || to.objId === tagId) return false;
+  const other = c.from.objId === tagId ? c.to : c.from;
+  if (sameEndpoint(other, to)) return false;
+  const [a, b] = orient(s.project, pg, other, to);
+  if (pg.connections.some((x) => x.id !== c.id && ((sameEndpoint(x.from, a) && sameEndpoint(x.to, b)) || (sameEndpoint(x.from, b) && sameEndpoint(x.to, a))))) {
+    toast('Those ports are already connected.', 'warn');
+    return false;
+  }
+  const warnings = connectionWarnings(s.project, pg, a, b);
+  const desc = describeConnection(s.project, pg, { ...c, from: a, to: b });
+  updateProject((d) => {
+    const p = pageDraft(d);
+    const cc = p.connections.find((x) => x.id === c.id)!;
+    cc.from = a as Draft<Endpoint>;
+    cc.to = b as Draft<Endpoint>;
+    cc.bends = null;
+    p.objects = p.objects.filter((o) => o.id !== tagId);
+  }, record);
+  labelLast('Connect open end: ' + desc);
+  if (warnings.length) toast(warnings.join(' '), 'warn', 5000);
+  const o = pg.objects.find((x) => x.id === to.objId);
+  if (o?.kind === 'tag' && o.target?.portId && !o.pairId) syncTagPair(o.id);
+  setState({ selection: [c.id], selectedPorts: [] });
+  return true;
+}
+
+/** Turn an open end into a normal reference tag (then pick where it goes). */
+export function openEndToTag(id: Id) {
+  patchTag(
+    id,
+    (t) => {
+      t.open = undefined;
+      t.border = { color: '#000000', width: 0.75, dash: 'solid' };
+    },
+    'Make open end a reference tag',
+  );
+  setState({ selection: [id], modal: { kind: 'tagTarget', objId: id, isNew: false, fromOpen: true } });
+}
+
 /**
  * Change a tag. Its width follows its text, so when a line is attached to its right side the
  * right edge stays put (the tag grows away from the line).
@@ -654,6 +755,11 @@ export function deleteSelection() {
     if (t.kind !== 'tag' || sel.has(t.id)) continue;
     const others = page0.connections.filter((c) => c.from.objId === t.id || c.to.objId === t.id).map((c) => (c.from.objId === t.id ? c.to.objId : c.from.objId));
     if (others.length && others.every((id) => sel.has(id))) sel.add(t.id);
+    // An open end goes with its line.
+    if (t.open) {
+      const cs = page0.connections.filter((c) => c.from.objId === t.id || c.to.objId === t.id);
+      if (cs.every((c) => sel.has(c.id))) sel.add(t.id);
+    }
   }
   // Units in a deleted rack go with it.
   for (const o of page0.objects) if (o.kind === 'rackunit' && o.rackId && sel.has(o.rackId)) sel.add(o.id);
@@ -944,6 +1050,9 @@ export function setHiddenPorts(objId: Id, hidden: Id[]) {
   const page = currentPage(s);
   const o = page.objects.find((x) => x.id === objId);
   if (!o || o.kind !== 'block') return false;
+  // Patch panel: a row is both sides.
+  const pb = blockFor(s.project, o).base;
+  if (pb?.panel) hidden = [...new Set(hidden.flatMap((id) => [id, panelPartner(pb, id)?.id ?? id]))];
   const used = page.connections.flatMap((c) => [c.from, c.to]).filter((e) => isPortEndpoint(e) && e.objId === objId && hidden.includes(e.portId));
   if (used.length) {
     const { base } = blockFor(s.project, o);
@@ -1444,18 +1553,21 @@ function sameEndpoint(a: Endpoint, b: Endpoint) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Normalize a line's ends so it runs from the output towards the input. */
+function orient(project: Project, pg: Page, from: Endpoint, to: Endpoint): [Endpoint, Endpoint] {
+  const pa = portInfo(project, pg, from);
+  const pb = portInfo(project, pg, to);
+  if (pa && pb && pa.port.dir === 'IN' && pb.port.dir !== 'IN') return [to, from];
+  if (pa && !pb && pa.port.dir === 'IN') return [to, from];
+  return [from, to];
+}
+
 /** Create a connection. Returns the new id, or null if rejected. Signal mismatches only warn. */
 export function connect(from: Endpoint, to: Endpoint, opts: { record?: boolean; quiet?: boolean } = {}): Id | null {
   const s = getState();
   const pg = currentPage();
   if (from.objId === to.objId && sameEndpoint(from, to)) return null;
-  let a = from;
-  let b = to;
-  const pa = portInfo(s.project, pg, a);
-  const pb = portInfo(s.project, pg, b);
-  // Normalize so the line runs from the output towards the input.
-  if (pa && pb && pa.port.dir === 'IN' && pb.port.dir !== 'IN') [a, b] = [b, a];
-  else if (pa && !pb && pa.port.dir === 'IN') [a, b] = [b, a];
+  const [a, b] = orient(s.project, pg, from, to);
   if (pg.connections.some((c) => (sameEndpoint(c.from, a) && sameEndpoint(c.to, b)) || (sameEndpoint(c.from, b) && sameEndpoint(c.to, a)))) {
     if (!opts.quiet) toast('Those ports are already connected.', 'warn');
     return null;
@@ -1610,7 +1722,7 @@ export function kindName(o: PageObject) {
 
 export function describeObject(p: Project, o: PageObject) {
   if (o.kind === 'block') return p.devices[o.deviceId]?.name ?? 'block';
-  if (o.kind === 'tag') return `Tag "${tagText(p, o)}"`;
+  if (o.kind === 'tag') return o.open ? 'Open end' : `Tag "${tagText(p, o)}"`;
   if (o.kind === 'image') return 'Image';
   if (o.kind === 'line') return o.arrows === 'none' ? 'Line' : o.arrows === 'both' ? 'Double arrow' : 'Arrow';
   if (o.kind === 'rack') return 'Rack' + (o.tag.trim() || o.name.trim() ? ` "${(o.tag.trim() || o.name.trim()).slice(0, 24)}"` : '');

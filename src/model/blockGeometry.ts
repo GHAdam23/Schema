@@ -14,6 +14,8 @@ export const BLK = {
 };
 
 export const SEP = ' - ';
+/** Narrowest patch panel block. */
+export const PANEL_MIN_W = 72;
 
 export function portText(p: PortDef, side: Side): string {
   const parts = side === 'L' ? [p.name, p.signal, p.connector] : [p.connector, p.signal, p.name];
@@ -40,6 +42,18 @@ export function blockLayout(def: BlockDef, name: string): BlockLayout {
   const hit = m.get(name);
   if (hit) return hit;
   const rows = Math.max(def.left.length, def.right.length, 1);
+  if (def.panel) {
+    // Patch panel: one numbered row per port (name centred), lines on either side; footer = name only.
+    const nw = Math.max(0, ...def.left.map((p) => measureText(p.name, 'narrow', BLK.portSize)));
+    const man = measureText(def.manufacturer, 'narrow', BLK.headerSize);
+    const model = measureText(def.model, 'narrow', BLK.headerSize);
+    const colW = Math.max(man, model) + BLK.pad * 2 + 2;
+    const footer = measureText(name, 'narrow', BLK.footerSize) + BLK.pad * 4;
+    const w = Math.ceil(Math.max(PANEL_MIN_W, colW * 2, nw + 40, footer));
+    const res = { w, h: BLK.headerH + rows * BLK.rowH + BLK.footerH, rows, colW: w / 2 };
+    m.set(name, res);
+    return res;
+  }
   const lw = Math.max(0, ...def.left.map((p) => measureText(portText(p, 'L'), 'narrow', BLK.portSize)));
   const rw = Math.max(0, ...def.right.map((p) => measureText(portText(p, 'R'), 'narrow', BLK.portSize)));
   // Two equal columns split by a centre divider; the header puts the manufacturer over the
@@ -72,7 +86,11 @@ export function blockFor(project: Project, obj: BlockObj) {
     def = m.get(key);
     if (!def) {
       const h = new Set(obj.hidden);
-      def = { ...base, left: base.left.filter((p) => !h.has(p.id)), right: base.right.filter((p) => !h.has(p.id)) };
+      if (base.panel) {
+        // A patch panel row is a pair: hiding either side hides the row.
+        const keep = base.left.map((p, i) => !h.has(p.id) && !h.has(base.right[i]?.id));
+        def = { ...base, left: base.left.filter((_, i) => keep[i]), right: base.right.filter((_, i) => keep[i]) };
+      } else def = { ...base, left: base.left.filter((p) => !h.has(p.id)), right: base.right.filter((p) => !h.has(p.id)) };
       m.set(key, def);
     }
   }
@@ -120,4 +138,12 @@ export function portRowRect(project: Project, obj: BlockObj, side: Side, index: 
     w: colW * s,
     h: BLK.rowH * s,
   };
+}
+
+/** The other side of a patch panel row (same row, other column), or undefined. */
+export function panelPartner(def: BlockDef, portId: string): PortDef | undefined {
+  if (!def.panel) return undefined;
+  const f = findPort(def, portId);
+  if (!f) return undefined;
+  return (f.side === 'L' ? def.right : def.left)[f.index];
 }

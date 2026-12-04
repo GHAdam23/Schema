@@ -30,8 +30,8 @@ import { fitTextBox, textBoxOf, titleBlockObjects } from '../render/buildPage';
 import { devicePages, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
-import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection } from '../state/actions';
-import { blockFor } from '../model/blockGeometry';
+import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR } from '../state/actions';
+import { blockFor, panelPartner } from '../model/blockGeometry';
 import { isBox } from '../model/geom';
 import { RackSection, RackUnitSection } from './RackProps';
 import { Icon } from './icons';
@@ -392,6 +392,12 @@ function PortsSection({ s }: { s: AppState }) {
         >
           Hide these rows
         </button>
+        <button
+          title="A line from each selected port whose far end isn't known yet (a severed end you can later drag onto a port, or turn into a reference tag)"
+          onClick={() => addOpenEnds(s.selectedPorts.map((p) => ({ objId: p.objId, portId: p.portId })))}
+        >
+          Add open ends
+        </button>
       </div>
       {blocks !== 2 && <div className="muted">Range connect: select ports on exactly two blocks.</div>}
     </div>
@@ -559,7 +565,24 @@ function ImageSection({ s, o }: { s: AppState; o: ImageObj }) {
   );
 }
 
+function OpenEndSection({ o }: { o: TagObj }) {
+  return (
+    <div className="section">
+      <div className="section-title">Open end</div>
+      <div className="muted small">
+        The far end of this line isn't known yet. When you find it, drag this severed end onto a port (or a tag / shape) to connect the line there —
+        it keeps its label — or make it an off-page reference tag.
+      </div>
+      <button onClick={() => openEndToTag(o.id)}>Make reference tag…</button>
+      <Group title="Mark colour">
+        <ColorSwatch value={o.border.color} defaultColor={OPEN_END_COLOR} defaultLabel="Default (red)" onChange={(c) => setStroke([o.id], { color: c ?? OPEN_END_COLOR })} />
+      </Group>
+    </div>
+  );
+}
+
 function TagSection({ s, o }: { s: AppState; o: TagObj }) {
+  if (o.open) return <OpenEndSection o={o} />;
   const devices = Object.values(s.project.devices).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const dev = o.target ? s.project.devices[o.target.deviceId] : undefined;
   const def = dev && s.project.blockDefs[dev.defId];
@@ -682,9 +705,15 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
   const lib = s.library.find((l) => l.id === cmp.libraryId) ?? s.library.find((l) => l.manufacturer === cmp.manufacturer && l.model === cmp.model);
   const differs = !!lib && !sameDef(lib, cmp);
   const hidden = new Set(o.hidden ?? []);
-  const all = [...base.left, ...base.right];
+  // A patch panel row is a pair of ports (one each side): listed and hidden as one.
+  const all = base.panel ? base.left : [...base.left, ...base.right];
   const signals = [...new Set(all.map((p) => p.signal).filter(Boolean))].sort();
-  const toggle = (ids: string[], hide: boolean) => setHiddenPorts(o.id, hide ? [...new Set([...hidden, ...ids])] : [...hidden].filter((h) => !ids.includes(h)));
+  const pairOf = (ids: string[]) => (base.panel ? ids.flatMap((id) => [id, panelPartner(base, id)?.id ?? id]) : ids);
+  const toggle = (ids: string[], hide: boolean) => {
+    const xs = pairOf(ids);
+    setHiddenPorts(o.id, hide ? [...new Set([...hidden, ...xs])] : [...hidden].filter((h) => !xs.includes(h)));
+  };
+  const hiddenRows = base.panel ? base.left.length - shown!.left.length : hidden.size;
   const model = `${def.manufacturer} ${def.model}`.trim();
   return (
     <div className="section">
@@ -693,7 +722,8 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
         <input key={dev.id + dev.name} defaultValue={dev.name} placeholder="add friendly name" onBlur={(e) => e.target.value.trim() !== dev.name && renameDevice(dev.id, e.target.value.trim())} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </Field>
       <div className="muted">
-        {def.manufacturer} | {def.model} · {shown!.left.length} in / {shown!.right.length} out{hidden.size ? ` (${hidden.size} hidden)` : ''}
+        {def.manufacturer} | {def.model} · {base.panel ? `patch panel, ${base.left.length} ports` : `${shown!.left.length} in / ${shown!.right.length} out`}
+        {hiddenRows ? ` (${hiddenRows} hidden)` : ''}
       </div>
       {pages.length > 1 && (
         <div className="btnrow small">
@@ -748,12 +778,12 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
       )}
       <details className="rows">
         <summary>
-          {all.length - hidden.size} of {all.length} rows shown
+          {all.length - hiddenRows} of {all.length} rows shown
         </summary>
-        {(['left', 'right'] as const).map((col) =>
+        {(base.panel ? (['left'] as const) : (['left', 'right'] as const)).map((col) =>
           base[col].map((p) => (
             <label key={p.id} className="rowcheck">
-              <input type="checkbox" checked={!hidden.has(p.id)} onChange={(e) => toggle([p.id], !e.target.checked)} /> {col === 'left' ? 'IN' : 'OUT'} · {p.name}
+              <input type="checkbox" checked={!hidden.has(p.id)} onChange={(e) => toggle([p.id], !e.target.checked)} /> {base.panel ? 'Port' : col === 'left' ? 'IN' : 'OUT'} · {p.name}
               <span className="muted"> {p.signal}</span>
             </label>
           )),
@@ -885,7 +915,7 @@ function ConnectionSection({ s, c }: { s: AppState; c: Connection }) {
     if (i) return `${i.device.name} · ${i.port.name}${i.port.signal ? ' (' + i.port.signal + ')' : ''}`;
     const o = page.objects.find((x) => x.id === objId);
     if (!o) return '?';
-    if (o.kind === 'tag') return `Tag "${tagText(s.project, o)}"`;
+    if (o.kind === 'tag') return o.open ? 'open end — not known yet' : `Tag "${tagText(s.project, o)}"`;
     return 'text' in o && o.text ? `${kindName(o)} "${o.text.slice(0, 20)}"` : kindName(o);
   };
   return (
@@ -897,6 +927,15 @@ function ConnectionSection({ s, c }: { s: AppState; c: Connection }) {
         To: {desc(b, c.to.objId)}
       </div>
       {warns.length > 0 && <div className="warnbox">{warns.join(' ')}</div>}
+      {(() => {
+        const open = [c.from, c.to].map((e) => page.objects.find((x) => x.id === e.objId)).find((o) => o?.kind === 'tag' && o.open);
+        return open ? (
+          <div className="btnrow">
+            <span className="muted small">Far end not known yet — drag the severed end onto a port to connect it.</span>
+            <button onClick={() => openEndToTag(open.id)}>Make reference tag…</button>
+          </div>
+        ) : null;
+      })()}
       {bundle && (
         <div className="btnrow">
           <span className="muted">In a snake of {bundle.connIds.length} lines.</span>

@@ -26,6 +26,13 @@ export interface BlockDef {
   libraryId?: Id;
   /** Physical size for rack elevations (none = not set; placed as 1RU full width). */
   rack?: RackSpec;
+  /**
+   * Patch panel: not an electronic device, so no IN / OUT columns — one numbered row per port that
+   * takes a line on either side. Stored as matching pairs `left[i]` / `right[i]` (same name, signal
+   * and connector), so ports, lines, tags and the cable list work as for any block. The grid
+   * (rows × columns on the panel's face) gives the port count.
+   */
+  panel?: { rows: number; cols: number };
 }
 
 /** Rack size of a model. Rack-mount gear: height from the RU count (1RU = 1.75"). */
@@ -190,6 +197,12 @@ export interface TagObj extends ObjBase {
   pairId?: Id;
   /** Created automatically as the far end of another tag. */
   auto?: boolean;
+  /**
+   * Open end: the line's far end isn't known yet. Drawn as a bold severed mark (//) in the border
+   * colour instead of a box with text; no target. Dragging it onto a port connects the line there;
+   * "Make reference tag" turns it into a normal tag.
+   */
+  open?: boolean;
 }
 
 /**

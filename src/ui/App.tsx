@@ -191,7 +191,7 @@ export function App() {
         </div>
         <PropertiesPanel />
       </div>
-      {modal?.kind === 'blockEditor' && <BlockEditor target={modal.target} defId={modal.defId} objId={modal.objId} />}
+      {modal?.kind === 'blockEditor' && <BlockEditor target={modal.target} defId={modal.defId} objId={modal.objId} panel={modal.panel} />}
       {modal?.kind === 'prefs' && <PrefsDialog />}
       {modal?.kind === 'titleBlock' && <TitleBlockDialog />}
       {modal?.kind === 'exportPdf' && <ExportPdfDialog />}
@@ -200,7 +200,7 @@ export function App() {
       {modal?.kind === 'signalColors' && <SignalColorsDialog />}
       {modal?.kind === 'projectSettings' && <ProjectSettingsDialog />}
       {modal?.kind === 'history' && <HistoryDialog />}
-      {modal?.kind === 'tagTarget' && <TagTargetDialog key={modal.objId} objId={modal.objId} isNew={modal.isNew} />}
+      {modal?.kind === 'tagTarget' && <TagTargetDialog key={modal.objId} objId={modal.objId} isNew={modal.isNew} fromOpen={modal.fromOpen} />}
       <div className="toasts">
         {toasts.map((t) => (
           <div key={t.id} className={'toast ' + t.kind}>

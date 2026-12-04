@@ -84,6 +84,12 @@ function Menu({ label, items }: { label: string; icon?: IconName; items: ([strin
 
 const view = (d: string) => window.dispatchEvent(new CustomEvent('schema:view', { detail: d }));
 
+function setLooseEnd(v: 'tag' | 'open') {
+  const p = { ...getState().prefs, looseEnd: v };
+  savePrefs(p);
+  setState({ prefs: p });
+}
+
 function togglePref(k: 'snap' | 'showGrid' | 'smartGuides') {
   const p = { ...getState().prefs, [k]: !getState().prefs[k] };
   savePrefs(p);
@@ -179,6 +185,22 @@ export function Toolbar() {
             const f = await pickFile(MEDIA_ACCEPT);
             if (f) void importMedia([f]);
           }}
+        />
+      </Section>
+      <Section title="Loose end" icon="severed">
+        <Btn
+          icon="tag"
+          label="Tag"
+          active={prefs.looseEnd !== 'open'}
+          title="A line dragged from a port and let go on empty space ends in an off-page reference tag (you pick where it goes)"
+          onClick={() => setLooseEnd('tag')}
+        />
+        <Btn
+          icon="severed"
+          label="Open end"
+          active={prefs.looseEnd === 'open'}
+          title="A line dragged from a port and let go on empty space ends in an open (severed) end: the far end isn't known yet. Drag several selected ports to give each one."
+          onClick={() => setLooseEnd('open')}
         />
       </Section>
       <Section title="View" icon="eye">

@@ -552,7 +552,7 @@ function Details({ details }: { details: string[] }) {
 // ---------------------------------------------------------------------------------------------
 
 /** Pick the device (and optionally the port) a reference tag points to. */
-export function TagTargetDialog({ objId, isNew }: { objId: string; isNew: boolean }) {
+export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isNew: boolean; fromOpen?: boolean }) {
   const project = useStore((s) => s.project);
   const tag = project.pages.flatMap((p) => p.objects).find((o) => o.id === objId) as TagObj | undefined;
   const [q, setQ] = useState('');
@@ -560,7 +560,7 @@ export function TagTargetDialog({ objId, isNew }: { objId: string; isNew: boolea
   const [portId, setPortId] = useState(tag?.target?.portId ?? '');
   const cancel = () => {
     close();
-    if (isNew) undo(); // removes the new tag (and its line) again
+    if (isNew || fromOpen) undo(); // removes the new tag (and its line) again / back to an open end
   };
   const ok = (dev = devId, port = portId) => {
     close();
@@ -581,7 +581,7 @@ export function TagTargetDialog({ objId, isNew }: { objId: string; isNew: boolea
       buttons={
         <>
           <div className="spacer" />
-          <button onClick={cancel}>{isNew ? 'Cancel (remove tag)' : 'Cancel'}</button>
+          <button onClick={cancel}>{isNew ? 'Cancel (remove tag)' : fromOpen ? 'Cancel (keep open end)' : 'Cancel'}</button>
           <button className="primary" disabled={!devId} onClick={() => ok()}>
             OK
           </button>

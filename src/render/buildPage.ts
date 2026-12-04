@@ -338,6 +338,16 @@ export function drawImage(out: DLItem[], project: Project, o: ImageObj) {
 
 function drawTag(out: DLItem[], project: Project, o: TagObj) {
   const b = localBox(project, o);
+  if (o.open) {
+    // Open end: the line stops at the box edge; two bold parallel slashes mark the severed end.
+    const st: DLStroke = { color: o.border.color, width: Math.max(1.4, b.h * 0.16), dash: [] };
+    const slant = b.w * 0.18;
+    for (const fx of [0.45, 0.78]) {
+      const cx = b.x + b.w * fx;
+      out.push({ t: 'path', d: [{ c: 'M', x: cx - slant, y: b.y + b.h * 0.92 }, { c: 'L', x: cx + slant, y: b.y + b.h * 0.08 }], fill: null, stroke: st });
+    }
+    return;
+  }
   out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, fill: o.fill, stroke: strokeOf(o.border) });
   const t = tagText(project, o);
   const fs = tagFontSize(o);
@@ -511,6 +521,22 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   // Ports
   const ps = BLK.portSize * s;
   const cap = ps * capHeightEm('narrow');
+  if (def.panel) {
+    // Patch panel: the port number / name centred in its row; lines attach on either side.
+    def.left.forEach((p, i) => {
+      const y = hy + (i * BLK.rowH + BLK.rowH / 2) * s + cap / 2;
+      text(p.name, o.x + (W - measureText(p.name, 'narrow', BLK.portSize) * s) / 2, y, ps);
+    });
+    const fy = o.y + (BLK.headerH + L.rows * BLK.rowH) * s;
+    line(o.x + half, o.y, o.x + half, hy);
+    line(o.x, fy, o.x + W, fy);
+    const fs = BLK.footerSize * s;
+    const fb = fy + (BLK.footerH * s + fs * capHeightEm('narrow')) / 2;
+    const nw = measureText(dev.name, 'narrow', BLK.footerSize) * s;
+    text(dev.name, o.x + (W - nw) / 2, fb, fs);
+    if (o.border.width > 0) out.push({ t: 'rect', x: o.x, y: o.y, w: W, h: H, fill: null, stroke: toDLStroke(o.border) });
+    return;
+  }
   def.left.forEach((p, i) => {
     const y = hy + (i * BLK.rowH + BLK.rowH / 2) * s + cap / 2;
     text(portText(p, 'L'), o.x + BLK.pad * s, y, ps);

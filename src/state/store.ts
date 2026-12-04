@@ -56,7 +56,7 @@ export type Tool = 'select' | 'text' | 'rect' | 'ellipse' | 'container' | 'callo
 
 export type Modal =
   /** library: a library block; project: the ports shared by a model's devices; instance: one placed block only. */
-  | { kind: 'blockEditor'; target: 'library' | 'project' | 'instance'; defId: Id | null; objId?: Id }
+  | { kind: 'blockEditor'; target: 'library' | 'project' | 'instance'; defId: Id | null; objId?: Id; panel?: boolean }
   | { kind: 'projectSettings' }
   | { kind: 'prefs' }
   | { kind: 'titleBlock' }
@@ -66,8 +66,11 @@ export type Modal =
   | { kind: 'signalTypes'; scope: 'app' | 'project' }
   | { kind: 'signalColors' }
   | { kind: 'history' }
-  /** Choose the device (and port) a reference tag points to. `isNew`: cancelling removes the tag again. */
-  | { kind: 'tagTarget'; objId: Id; isNew: boolean };
+  /**
+   * Choose the device (and port) a reference tag points to. `isNew`: cancelling removes the tag again;
+   * `fromOpen`: it was an open end a moment ago — cancelling turns it back into one.
+   */
+  | { kind: 'tagTarget'; objId: Id; isNew: boolean; fromOpen?: boolean };
 
 const MAX_HISTORY = 200;
 
