@@ -18,7 +18,7 @@ import type {
   TextualObj,
 } from '../model/types';
 import { dashArray, PAGE_MARGIN, PAGE_SIZES, titleBlockWidth } from '../model/defaults';
-import { BLK, blockFor, blockLayout, portText, PANEL_COUNT_H } from '../model/blockGeometry';
+import { BLK, blockFor, blockLayout, countText, hasCountLine, portText, PANEL_COUNT_H } from '../model/blockGeometry';
 import {
   CURVE_SAMPLES,
   LABEL_SIZE,
@@ -490,7 +490,7 @@ function drawText(out: DLItem[], o: TextObj) {
 }
 
 function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
-  const { dev, def, base } = blockFor(project, o);
+  const { dev, def } = blockFor(project, o);
   const s = o.scale;
   if (!dev || !def) {
     out.push({ t: 'rect', x: o.x, y: o.y, w: 40 * s, h: 20 * s, fill: '#ffdddd', stroke: THIN });
@@ -515,8 +515,18 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   const mod = fitText(def.model, 'narrow', BLK.headerSize, colText);
   text(man, o.x + (half - measureText(man, 'narrow', BLK.headerSize) * s) / 2, hb, hs);
   text(mod, o.x + half + (half - measureText(mod, 'narrow', BLK.headerSize) * s) / 2, hb, hs);
-  const hy = o.y + BLK.headerH * s;
-  line(o.x, hy, o.x + W, hy);
+  const hy0 = o.y + BLK.headerH * s;
+  line(o.x, hy0, o.x + W, hy0);
+  // Count line under the header (patch panels always; other blocks with hidden rows), so a reader
+  // knows about ports not drawn here.
+  let hy = hy0;
+  if (hasCountLine(def)) {
+    const ps0 = BLK.portSize * s;
+    const count = countText(def);
+    text(count, o.x + (W - measureText(count, 'narrow', BLK.portSize) * s) / 2, hy0 + (PANEL_COUNT_H * s + ps0 * capHeightEm('narrow')) / 2, ps0);
+    hy = hy0 + PANEL_COUNT_H * s;
+    line(o.x, hy, o.x + W, hy);
+  }
 
   // Ports
   const ps = BLK.portSize * s;
@@ -524,19 +534,13 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   if (def.panel) {
     // Patch panel: under the header the port count (always the panel's total, so a reader sees spare
     // capacity even with unused rows hidden); then the port number / name centred in its row.
-    const total = base?.left.length ?? def.left.length;
-    const hiddenN = total - def.left.length;
-    const count = `${total} PORTS` + (hiddenN ? ` · ${hiddenN} NOT SHOWN` : '');
-    const cy = hy + (PANEL_COUNT_H * s + cap) / 2;
-    text(count, o.x + (W - measureText(count, 'narrow', BLK.portSize) * s) / 2, cy, ps);
-    const ry = hy + PANEL_COUNT_H * s;
-    line(o.x, ry, o.x + W, ry);
+    const ry = hy;
     def.left.forEach((p, i) => {
       const y = ry + (i * BLK.rowH + BLK.rowH / 2) * s + cap / 2;
       text(p.name, o.x + (W - measureText(p.name, 'narrow', BLK.portSize) * s) / 2, y, ps);
     });
     const fy = ry + L.rows * BLK.rowH * s;
-    line(o.x + half, o.y, o.x + half, hy);
+    line(o.x + half, o.y, o.x + half, hy0);
     line(o.x, fy, o.x + W, fy);
     const fs = BLK.footerSize * s;
     const fb = fy + (BLK.footerH * s + fs * capHeightEm('narrow')) / 2;
@@ -556,8 +560,9 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   });
 
   // Centre divider (header + port rows), then the footer across the full width.
-  const fy = o.y + (BLK.headerH + L.rows * BLK.rowH) * s;
-  line(o.x + half, o.y, o.x + half, fy);
+  const fy = hy + L.rows * BLK.rowH * s;
+  line(o.x + half, o.y, o.x + half, hy0);
+  line(o.x + half, hy, o.x + half, fy);
   line(o.x, fy, o.x + W, fy);
   const fs = BLK.footerSize * s;
   const fb = fy + (BLK.footerH * s + fs * capHeightEm('narrow')) / 2;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockDef, BlockObj, Direction, PortDef, Project } from '../model/types';
 import { newId } from '../model/ids';
 import { cloneDef, emptyBlockDef, makePanelPorts } from '../model/project';
+import { panelMinRu, panelRowsPerU } from '../model/panel';
 import { blockLayout } from '../model/blockGeometry';
 import { drawObject } from '../render/buildPage';
 import type { DLItem } from '../render/displayList';
@@ -355,9 +356,9 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
               </div>
             )}
             {target !== 'instance' && (
-              <RackSizeFields rack={def.rack} onChange={(rack) => commit({ ...def, rack })} />
+              <RackSizeFields rack={def.rack} onChange={(rack) => commit(fitPanelRu({ ...def, rack }))} />
             )}
-            {def.panel && <PanelFields def={def} signalTypes={signalTypes} onChange={commit} />}
+            {def.panel && <PanelFields def={def} signalTypes={signalTypes} maxRu={target === 'instance' ? initial.rack?.ru ?? 1 : undefined} onChange={(d) => commit(fitPanelRu(d))} />}
             {!def.panel && (
             <>
             <div className="be-tools">
@@ -484,8 +485,43 @@ function newPanelDef(def: BlockDef): BlockDef {
   return { ...d, rack: def.rack ?? { ru: 1, width: 'full' } };
 }
 
+/** A rack-mounted patch panel is at least as tall as its rows need (2 rows of RJ45 / 1 row of XLR per U). */
+function fitPanelRu(d: BlockDef): BlockDef {
+  if (!d.panel || !d.rack || d.rack.width === 'custom') return d;
+  const min = panelMinRu(d);
+  return d.rack.ru < min ? { ...d, rack: { ...d.rack, ru: min } } : d;
+}
+
+/** Whole-number field that can be cleared while typing; applies each valid number, restores on leaving. */
+function IntField({ value, min, max, onCommit, title }: { value: number; min: number; max: number; onCommit: (v: number) => void; title?: string }) {
+  const [text, setText] = useState(String(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(String(value));
+  }, [value]);
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      title={title}
+      value={text}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => {
+        focused.current = false;
+        setText(String(value));
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = Math.round(Number(e.target.value));
+        if (e.target.value.trim() !== '' && v >= min && v <= max) onCommit(v);
+      }}
+    />
+  );
+}
+
 /** Patch panel: grid (gives the port count), one signal + connector for all ports, port names. */
-function PanelFields({ def, signalTypes, onChange }: { def: BlockDef; signalTypes: string[]; onChange: (d: BlockDef) => void }) {
+function PanelFields({ def, signalTypes, onChange, maxRu }: { def: BlockDef; signalTypes: string[]; onChange: (d: BlockDef) => void; maxRu?: number }) {
   const g = def.panel!;
   const sig = def.left[0]?.signal ?? '';
   const con = def.left[0]?.connector ?? '';
@@ -493,36 +529,47 @@ function PanelFields({ def, signalTypes, onChange }: { def: BlockDef; signalType
   const pool = useRef<{ left: PortDef[]; right: PortDef[] }>({ left: [], right: [] });
   const keep = (cur: PortDef[], old: PortDef[]) => Array.from({ length: Math.max(cur.length, old.length) }, (_, i) => cur[i] ?? old[i]);
   pool.current = { left: keep(def.left, pool.current.left), right: keep(def.right, pool.current.right) };
-  const regrid = (rows: number, cols: number, signal = sig, connector = con) => onChange(makePanelPorts({ ...def, ...pool.current }, rows, cols, signal, connector));
+  const perU = panelRowsPerU(con);
+  // This instance only: the rack height is the device's, so the rows are limited by it.
+  const maxRows = maxRu ? maxRu * perU : 8;
+  const regrid = (rows: number, cols: number, signal = sig, connector = con) => {
+    const lim = maxRu ? maxRu * panelRowsPerU(connector) : 8;
+    onChange(makePanelPorts({ ...def, ...pool.current }, Math.min(rows, lim), cols, signal, connector));
+  };
   const rename = (i: number, name: string) =>
     onChange({ ...def, left: def.left.map((p, k) => (k === i ? { ...p, name } : p)), right: def.right.map((p, k) => (k === i ? { ...p, name } : p)) });
+  const sigs = sig && !signalTypes.includes(sig) ? [sig, ...signalTypes] : signalTypes;
   return (
     <>
       <div className="be-header">
         <label title="Rows of ports on the panel's face">
           Rows
-          <input type="number" min={1} max={8} value={g.rows} onChange={(e) => regrid(Number(e.target.value), g.cols)} />
+          <IntField min={1} max={maxRows} value={g.rows} onCommit={(v) => regrid(v, g.cols)} />
         </label>
         <label title="Ports per row">
           Columns
-          <input type="number" min={1} max={96} value={g.cols} onChange={(e) => regrid(g.rows, Number(e.target.value))} />
+          <IntField min={1} max={96} value={g.cols} onCommit={(v) => regrid(g.rows, v)} />
         </label>
         <label>
           Signal
-          <input list="signal-types" value={sig} onChange={(e) => regrid(g.rows, g.cols, e.target.value.toUpperCase(), con)} />
+          <select value={sig} onChange={(e) => regrid(g.rows, g.cols, e.target.value, con)}>
+            <option value="">—</option>
+            {sigs.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           Connector
           <input value={con} placeholder="e.g. RJ45, XLR" onChange={(e) => regrid(g.rows, g.cols, sig, e.target.value)} />
         </label>
       </div>
-      <datalist id="signal-types">
-        {signalTypes.map((t) => (
-          <option key={t} value={t} />
-        ))}
-      </datalist>
       <div className="muted small">
-        {g.rows} × {g.cols} = <b>{def.left.length} ports</b>. Each port is one row on the schematic; a line can attach on either side of it.
+        {g.rows} × {g.cols} = <b>{def.left.length} ports</b>. Each port is one row on the schematic; a line can attach on either side of it.{' '}
+        {perU === 1 ? 'XLR-size connectors: 1 row per U' : 'RJ45-size connectors: up to 2 rows per U'}
+        {maxRu ? ` — at most ${maxRows} row${maxRows > 1 ? 's' : ''} in this ${maxRu}U panel.` : def.rack && def.rack.width !== 'custom' ? ` — needs at least ${panelMinRu(def)}U (the height follows the rows).` : '.'}
       </div>
       <div className="be-grids">
         <div className="be-grid active">

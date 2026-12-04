@@ -33,6 +33,8 @@ export interface BlockDef {
    * (rows × columns on the panel's face) gives the port count.
    */
   panel?: { rows: number; cols: number };
+  /** Derived, never saved: on the copy a block draws with rows hidden — the device's port count and how many are hidden. */
+  shown?: { total: number; hidden: number };
 }
 
 /** Rack size of a model. Rack-mount gear: height from the RU count (1RU = 1.75"). */

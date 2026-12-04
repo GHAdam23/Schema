@@ -21,6 +21,7 @@ import {
   unitLabelLines,
 } from '../model/rack';
 import { ellipsePath, drawImage, drawTextIn } from './buildPage';
+import { roundConnector, smallConnector } from '../model/panel';
 import { measureText } from '../text/fonts';
 import type { DLItem, DLStroke } from './displayList';
 
@@ -225,14 +226,15 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
   if (pdef?.panel) {
     // Patch panel face: rough cut-outs on a grid (circles for round connectors, rectangles otherwise);
     // the label, if on the face, in a strip at the left.
-    const inner = { x: b.x + ear + 0.3 * k, y: b.y + 0.15 * k, w: b.w - ear * 2 - 0.6 * k, h: b.h - 0.3 * k };
+    const inner = { x: b.x + ear + 0.3 * k, y: b.y + 0.1 * k, w: b.w - ear * 2 - 0.6 * k, h: b.h - 0.2 * k };
     let area = inner;
     if (side === 'face' && lines.length) {
-      const lw = inner.w * 0.2;
+      // The label floats along the very top of the panel in small text; the cut-outs keep the full width.
+      const lh = 0.36 * k;
       const name = project.devices[o.deviceId]?.name ?? '';
-      const text = [pdef.model, name].filter((t) => t.trim()).join('\n');
-      drawTextIn(out, { x: inner.x, y: inner.y, w: lw, h: inner.h, text, fontSize: 0.6 * k, bold: false, align: 'center', valign: 'middle', color: o.color, wrap: false });
-      area = { ...inner, x: inner.x + lw, w: inner.w - lw };
+      const text = [`${pdef.manufacturer} ${pdef.model}`.trim(), name].filter((t) => t.trim()).join(' · ');
+      drawTextIn(out, { x: inner.x, y: b.y, w: inner.w, h: lh, text, fontSize: 0.28 * k, bold: false, align: 'center', valign: 'middle', color: o.color, wrap: false });
+      area = { ...inner, y: b.y + lh, h: b.y + b.h - 0.08 * k - (b.y + lh) };
     }
     drawPanelCutouts(out, area, pdef.panel.rows, pdef.panel.cols, pdef.left[0]?.connector ?? '');
     if ((side === 'left' || side === 'right') && lines.length && rack) drawSideLabel(out, rack, b, lines, side);
@@ -248,17 +250,12 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
   if ((side === 'left' || side === 'right') && lines.length && rack) drawSideLabel(out, rack, b, lines, side);
 }
 
-/** Round connector types get circular cut-outs; everything else (RJ45, keystone, …) rectangles. */
-function roundConnector(connector: string) {
-  return /xlr|bnc|speakon|ethercon|opticalcon|d-?series|d ?size|trs|1\/4|circ|round|f-?type|rca|lemo/i.test(connector);
-}
-
 /** Rough cut-outs for a patch panel's ports: rows × cols, evenly spread over the area. */
 function drawPanelCutouts(out: DLItem[], a: { x: number; y: number; w: number; h: number }, rows: number, cols: number, connector: string) {
   const cw = a.w / Math.max(1, cols);
   const ch = a.h / Math.max(1, rows);
   const round = roundConnector(connector);
-  const small = /bnc|rca|f-?type|lemo/i.test(connector);
+  const small = smallConnector(connector);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const cx = a.x + (c + 0.5) * cw;

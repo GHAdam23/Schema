@@ -30,6 +30,7 @@ import {
   defaultTail,
   addTag,
   addOpenEnds,
+  openEndToTag,
   connectOpenEnd,
   addText,
   lineBox,
@@ -1089,7 +1090,10 @@ export function Canvas() {
     const o = hitObject(s.project, pg, p.x, p.y);
     if (!o) return;
     if (o.kind === 'block' || o.kind === 'rackunit') setEditing({ kind: 'device', id: o.id });
-    else if (o.kind === 'tag') jumpToTag(o);
+    else if (o.kind === 'tag') {
+      if (o.open) openEndToTag(o.id);
+      else jumpToTag(o);
+    }
     else if ('text' in o) setEditing({ kind: 'text', id: o.id });
   };
 

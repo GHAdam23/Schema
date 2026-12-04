@@ -16,12 +16,23 @@ export const BLK = {
 export const SEP = ' - ';
 /** Narrowest patch panel block. */
 export const PANEL_MIN_W = 72;
-/** Patch panels: a line under the header with the port count ("24 PORTS"). */
+/** A line under the header with the port count: always on patch panels ("24 PORTS"), on other blocks when rows are hidden. */
 export const PANEL_COUNT_H = 9;
 
-/** Height above the first port row: the header, plus the port-count line on patch panels. */
+export function hasCountLine(def: BlockDef) {
+  return !!def.panel || !!def.shown?.hidden;
+}
+
+/** The count line's text: "24 PORTS", "24 PORTS · 18 NOT SHOWN". */
+export function countText(def: BlockDef) {
+  const total = def.shown?.total ?? (def.panel ? def.left.length : def.left.length + def.right.length);
+  const hidden = def.shown?.hidden ?? 0;
+  return `${total} PORTS` + (hidden ? ` · ${hidden} NOT SHOWN` : '');
+}
+
+/** Height above the first port row: the header, plus the count line. */
 export function topH(def: BlockDef) {
-  return BLK.headerH + (def.panel ? PANEL_COUNT_H : 0);
+  return BLK.headerH + (hasCountLine(def) ? PANEL_COUNT_H : 0);
 }
 
 export function portText(p: PortDef, side: Side): string {
@@ -56,7 +67,7 @@ export function blockLayout(def: BlockDef, name: string): BlockLayout {
     const model = measureText(def.model, 'narrow', BLK.headerSize);
     const colW = Math.max(man, model) + BLK.pad * 2 + 2;
     const footer = measureText(name, 'narrow', BLK.footerSize) + BLK.pad * 4;
-    const w = Math.ceil(Math.max(PANEL_MIN_W, colW * 2, nw + 40, footer, measureText('999 PORTS · 999 NOT SHOWN', 'narrow', BLK.portSize) + BLK.pad * 2));
+    const w = Math.ceil(Math.max(PANEL_MIN_W, colW * 2, nw + 40, footer, measureText(countText(def), 'narrow', BLK.portSize) + BLK.pad * 2));
     const res = { w, h: topH(def) + rows * BLK.rowH + BLK.footerH, rows, colW: w / 2 };
     m.set(name, res);
     return res;
@@ -69,8 +80,9 @@ export function blockLayout(def: BlockDef, name: string): BlockLayout {
   const model = measureText(def.model, 'narrow', BLK.headerSize);
   const colW = Math.max(lw, rw, man, model) + BLK.pad * 2 + 2;
   const footer = measureText(name, 'narrow', BLK.footerSize) + 2 * (measureText('OUT', 'narrow', BLK.footerSize) + BLK.pad * 4);
-  const w = Math.ceil(Math.max(BLK.minW, colW * 2, footer));
-  const h = BLK.headerH + rows * BLK.rowH + BLK.footerH;
+  const count = hasCountLine(def) ? measureText(countText(def), 'narrow', BLK.portSize) + BLK.pad * 2 : 0;
+  const w = Math.ceil(Math.max(BLK.minW, colW * 2, footer, count));
+  const h = topH(def) + rows * BLK.rowH + BLK.footerH;
   const res = { w, h, rows, colW: w / 2 };
   m.set(name, res);
   return res;
@@ -96,8 +108,14 @@ export function blockFor(project: Project, obj: BlockObj) {
       if (base.panel) {
         // A patch panel row is a pair: hiding either side hides the row.
         const keep = base.left.map((p, i) => !h.has(p.id) && !h.has(base.right[i]?.id));
-        def = { ...base, left: base.left.filter((_, i) => keep[i]), right: base.right.filter((_, i) => keep[i]) };
-      } else def = { ...base, left: base.left.filter((p) => !h.has(p.id)), right: base.right.filter((p) => !h.has(p.id)) };
+        const left = base.left.filter((_, i) => keep[i]);
+        def = { ...base, left, right: base.right.filter((_, i) => keep[i]), shown: { total: base.left.length, hidden: base.left.length - left.length } };
+      } else {
+        const left = base.left.filter((p) => !h.has(p.id));
+        const right = base.right.filter((p) => !h.has(p.id));
+        const total = base.left.length + base.right.length;
+        def = { ...base, left, right, shown: { total, hidden: total - left.length - right.length } };
+      }
       m.set(key, def);
     }
   }

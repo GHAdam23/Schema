@@ -622,9 +622,11 @@ function syncTagPair(id: Id) {
   if (!srcObj || srcObj.kind !== 'block') return;
   const ti = tagTargetPage(p, tag);
   const tp = p.pages[ti];
-  if (!tp || tp === own) return;
+  // (The target may be on this same page: it gets its partner tag too.)
+  if (!tp) return;
   const target = tag.target;
   const inst = tp.objects.find((o): o is BlockObj => o.kind === 'block' && o.deviceId === target.deviceId);
+  if (tp === own && inst?.id === srcObj.id && target.portId === srcEnd.portId) return;
   const a = inst && portAnchor(p, inst, target.portId!);
   if (!inst || !a) return;
   const isTagAtPort = (t: PageObject) =>
@@ -678,7 +680,7 @@ function syncTagPair(id: Id) {
     t.x = left ? a.x - PAIR_GAP - sz.w : a.x + PAIR_GAP;
     t.y = a.y - sz.h / 2;
   }, false);
-  toast(`Added the matching tag at ${p.devices[target.deviceId]?.name} on page ${ti + 1}.`);
+  toast(`Added the matching tag at ${p.devices[target.deviceId]?.name} ${tp === own ? 'on this page' : `on page ${ti + 1}`}.`);
 }
 
 /** Go to the page of a tag's device and select the instance there (and its port). */
@@ -763,36 +765,71 @@ export function deleteSelection() {
   }
   // Units in a deleted rack go with it.
   for (const o of page0.objects) if (o.kind === 'rackunit' && o.rackId && sel.has(o.rackId)) sel.add(o.id);
-  // A tag's automatic partner at the far end goes too.
-  const partners = new Set(page0.objects.filter((o): o is TagObj => o.kind === 'tag' && sel.has(o.id) && !!o.pairId).map((o) => o.pairId!));
+  // A deleted reference tag whose line stays becomes an open end (the line keeps going nowhere known).
+  const opened = new Set<Id>();
+  for (const t of page0.objects) {
+    if (t.kind !== 'tag' || t.open || !sel.has(t.id)) continue;
+    const keeps = page0.connections.some((c) => (c.from.objId === t.id || c.to.objId === t.id) && !sel.has(c.id) && !sel.has(c.from.objId === t.id ? c.to.objId : c.from.objId));
+    if (keeps) {
+      sel.delete(t.id);
+      opened.add(t.id);
+    }
+  }
+  // A tag's automatic partner at the far end goes too (becomes an open end if it has a line).
+  const partners = new Set(page0.objects.filter((o): o is TagObj => o.kind === 'tag' && (sel.has(o.id) || opened.has(o.id)) && !!o.pairId).map((o) => o.pairId!));
   const page = page0;
   const objs = page.objects.filter((o) => sel.has(o.id));
   const alive = new Set(page.objects.filter((o) => !sel.has(o.id)).map((o) => o.id));
   const lines = page.connections.filter((c) => sel.has(c.id) || !alive.has(c.from.objId) || !alive.has(c.to.objId));
-  nextLabel(`Delete ${plural(objs.length, 'object')}${lines.length ? `, ${plural(lines.length, 'line')}` : ''}`, [
+  const openedTags = page0.objects.filter((o) => opened.has(o.id));
+  const what = [objs.length + openedTags.length ? plural(objs.length + openedTags.length, 'object') : '', lines.length ? plural(lines.length, 'line') : ''].filter(Boolean).join(', ');
+  nextLabel(`Delete ${what}${openedTags.length ? ` (${plural(openedTags.length, 'line')} left with an open end)` : ''}`, [
     ...objs.map((o) => describeObject(s.project, o)),
+    ...openedTags.map((o) => describeObject(s.project, o) + ' → open end'),
     ...lines.map((c) => 'Line: ' + describeConnection(s.project, page, c)),
   ]);
   updateProject((d) => {
     const pg = pageDraft(d);
     pg.objects = pg.objects.filter((o) => !sel.has(o.id));
+    for (const o of pg.objects) if (o.kind === 'tag' && opened.has(o.id)) tagToOpenEnd(d, pg, o);
     const alive = new Set(pg.objects.map((o) => o.id));
     pg.connections = pg.connections.filter((c) => !sel.has(c.id) && alive.has(c.from.objId) && alive.has(c.to.objId));
     pg.bundles = (pg.bundles ?? []).filter((b) => !sel.has(b.id));
     for (const p of d.pages) {
-      p.objects = p.objects.filter((o) => !(partners.has(o.id) && o.kind === 'tag' && o.auto));
-      for (const o of p.objects) if (o.kind === 'tag' && o.pairId && sel.has(o.pairId)) delete o.pairId;
+      for (const o of p.objects) if (partners.has(o.id) && o.kind === 'tag' && o.auto && !opened.has(o.id) && p.connections.some((c) => c.from.objId === o.id || c.to.objId === o.id)) tagToOpenEnd(d, p, o);
+      p.objects = p.objects.filter((o) => !(partners.has(o.id) && o.kind === 'tag' && o.auto && !o.open));
+      for (const o of p.objects) if (o.kind === 'tag' && o.pairId && (sel.has(o.pairId) || opened.has(o.pairId))) delete o.pairId;
     }
     gc(d);
   });
   // Tags elsewhere that went because their device is gone: say so in History.
   const after = new Set(getState().project.pages.flatMap((p) => p.objects.map((o) => o.id)));
   const gone = s.project.pages.flatMap((p, i) => p.objects.filter((o) => o.kind === 'tag' && !after.has(o.id) && !sel.has(o.id)).map((o) => `Tag "${tagText(s.project, o as TagObj)}" (page ${i + 1})`));
-  if (gone.length) {
+  const nowOpen = new Set(getState().project.pages.flatMap((p) => p.objects.filter((o) => o.kind === 'tag' && o.open).map((o) => o.id)));
+  const turned = s.project.pages.flatMap((p, i) => p.objects.filter((o) => o.kind === 'tag' && !o.open && nowOpen.has(o.id) && !opened.has(o.id)).map((o) => `Tag "${tagText(s.project, o as TagObj)}" (page ${i + 1})`));
+  if (gone.length || turned.length) {
     const last = getState().pastLog[getState().pastLog.length - 1];
-    labelLast(last.label + `, ${plural(gone.length, 'reference tag')} elsewhere`, [...(last.details ?? []), ...gone.map((g) => 'Removed: ' + g)]);
+    const n = gone.length + turned.length;
+    labelLast(last.label + `, ${plural(n, 'reference tag')} elsewhere`, [...(last.details ?? []), ...gone.map((g) => 'Removed: ' + g), ...turned.map((g) => 'Now an open end: ' + g)]);
   }
   setState({ selection: [], selectedPorts: [] });
+}
+
+/** Turn a reference tag into an open end in place (its line stays; the side the line attaches to stays put). */
+function tagToOpenEnd(d: D, pg: Draft<Page>, t: Draft<TagObj>) {
+  const before = tagSize(d as Project, t as TagObj);
+  const right = pg.connections.some((c) => [c.from, c.to].some((e) => e.objId === t.id && !isPortEndpoint(e) && e.fx === 1));
+  t.open = true;
+  t.target = null;
+  t.note = '';
+  t.dir = 'auto';
+  delete t.pairId;
+  delete t.auto;
+  t.border = { color: OPEN_END_COLOR, width: 0.75, dash: 'solid' };
+  if (t.height === undefined) t.height = before.h;
+  const after = openEndSize(t as TagObj);
+  if (right) t.x += before.w - after.w;
+  t.y += (before.h - after.h) / 2;
 }
 
 /** Remove unreferenced devices/defs and dangling connections. */
@@ -808,8 +845,13 @@ export function gc(d: D) {
     pg.connections = pg.connections.filter((c) => endpointAlive(d, objs, c.from) && endpointAlive(d, objs, c.to));
     pruneBundles(pg);
   }
-  // Reference tags pointing at a device that no longer exists anywhere.
-  for (const pg of d.pages) pg.objects = pg.objects.filter((o) => !(o.kind === 'tag' && o.target && !d.devices[o.target.deviceId]));
+  // Reference tags pointing at a device that no longer exists anywhere: an open end if a line
+  // still comes to it, otherwise removed.
+  for (const pg of d.pages) {
+    for (const o of pg.objects)
+      if (o.kind === 'tag' && o.target && !d.devices[o.target.deviceId] && pg.connections.some((c) => c.from.objId === o.id || c.to.objId === o.id)) tagToOpenEnd(d, pg, o);
+    pg.objects = pg.objects.filter((o) => !(o.kind === 'tag' && o.target && !d.devices[o.target.deviceId]));
+  }
   for (const pg of d.pages) {
     const objs = new Set(pg.objects.map((o) => o.id));
     pg.connections = pg.connections.filter((c) => objs.has(c.from.objId) && objs.has(c.to.objId));
