@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockObj, Connection, Endpoint, Id, LineGlue, Page, PageObject, Project, RackAccessory, RackUnitObj, TagObj, TextualObj } from '../model/types';
 import type { Tool } from '../state/store';
 import { PAGE_SIZES, drawingArea } from '../model/defaults';
-import { blockFor, blockSize, BLK, portAnchor, portRowRect } from '../model/blockGeometry';
+import { blockFor, blockSize, BLK, portAnchor, portRowRect, topH } from '../model/blockGeometry';
 import {
   autoBends,
   axisOf,
@@ -1377,7 +1377,7 @@ function blockPortYs(project: Project, o: BlockObj): number[] {
   const { def } = blockFor(project, o);
   if (!def) return [];
   const n = Math.max(def.left.length, def.right.length);
-  return Array.from({ length: n }, (_, i) => o.y + (BLK.headerH + i * BLK.rowH + BLK.rowH / 2) * o.scale);
+  return Array.from({ length: n }, (_, i) => o.y + (topH(def) + i * BLK.rowH + BLK.rowH / 2) * o.scale);
 }
 
 // ---------------------------------------------------------------------------------------------

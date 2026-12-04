@@ -18,7 +18,7 @@ import type {
   TextualObj,
 } from '../model/types';
 import { dashArray, PAGE_MARGIN, PAGE_SIZES, titleBlockWidth } from '../model/defaults';
-import { BLK, blockFor, blockLayout, portText } from '../model/blockGeometry';
+import { BLK, blockFor, blockLayout, portText, PANEL_COUNT_H } from '../model/blockGeometry';
 import {
   CURVE_SAMPLES,
   LABEL_SIZE,
@@ -490,7 +490,7 @@ function drawText(out: DLItem[], o: TextObj) {
 }
 
 function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
-  const { dev, def } = blockFor(project, o);
+  const { dev, def, base } = blockFor(project, o);
   const s = o.scale;
   if (!dev || !def) {
     out.push({ t: 'rect', x: o.x, y: o.y, w: 40 * s, h: 20 * s, fill: '#ffdddd', stroke: THIN });
@@ -522,12 +522,20 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   const ps = BLK.portSize * s;
   const cap = ps * capHeightEm('narrow');
   if (def.panel) {
-    // Patch panel: the port number / name centred in its row; lines attach on either side.
+    // Patch panel: under the header the port count (always the panel's total, so a reader sees spare
+    // capacity even with unused rows hidden); then the port number / name centred in its row.
+    const total = base?.left.length ?? def.left.length;
+    const hiddenN = total - def.left.length;
+    const count = `${total} PORTS` + (hiddenN ? ` · ${hiddenN} NOT SHOWN` : '');
+    const cy = hy + (PANEL_COUNT_H * s + cap) / 2;
+    text(count, o.x + (W - measureText(count, 'narrow', BLK.portSize) * s) / 2, cy, ps);
+    const ry = hy + PANEL_COUNT_H * s;
+    line(o.x, ry, o.x + W, ry);
     def.left.forEach((p, i) => {
-      const y = hy + (i * BLK.rowH + BLK.rowH / 2) * s + cap / 2;
+      const y = ry + (i * BLK.rowH + BLK.rowH / 2) * s + cap / 2;
       text(p.name, o.x + (W - measureText(p.name, 'narrow', BLK.portSize) * s) / 2, y, ps);
     });
-    const fy = o.y + (BLK.headerH + L.rows * BLK.rowH) * s;
+    const fy = ry + L.rows * BLK.rowH * s;
     line(o.x + half, o.y, o.x + half, hy);
     line(o.x, fy, o.x + W, fy);
     const fs = BLK.footerSize * s;

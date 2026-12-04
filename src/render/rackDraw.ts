@@ -221,6 +221,23 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
     if (full) earScrews(out, b, sp.ru, k);
   }
   const lines = unitLabelLines(project, o);
+  const pdef = !o.assetId ? unitDef(project, o) : undefined;
+  if (pdef?.panel) {
+    // Patch panel face: rough cut-outs on a grid (circles for round connectors, rectangles otherwise);
+    // the label, if on the face, in a strip at the left.
+    const inner = { x: b.x + ear + 0.3 * k, y: b.y + 0.15 * k, w: b.w - ear * 2 - 0.6 * k, h: b.h - 0.3 * k };
+    let area = inner;
+    if (side === 'face' && lines.length) {
+      const lw = inner.w * 0.2;
+      const name = project.devices[o.deviceId]?.name ?? '';
+      const text = [pdef.model, name].filter((t) => t.trim()).join('\n');
+      drawTextIn(out, { x: inner.x, y: inner.y, w: lw, h: inner.h, text, fontSize: 0.6 * k, bold: false, align: 'center', valign: 'middle', color: o.color, wrap: false });
+      area = { ...inner, x: inner.x + lw, w: inner.w - lw };
+    }
+    drawPanelCutouts(out, area, pdef.panel.rows, pdef.panel.cols, pdef.left[0]?.connector ?? '');
+    if ((side === 'left' || side === 'right') && lines.length && rack) drawSideLabel(out, rack, b, lines, side);
+    return;
+  }
   if (side === 'face' && lines.length) {
     // Manufacturer and model on separate lines on the face, then the friendly name.
     const def = unitDef(project, o);
@@ -229,6 +246,33 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
     drawTextIn(out, { x: b.x + ear, y: b.y, w: b.w - ear * 2, h: b.h, text, fontSize: 0.9 * k, bold: false, align: 'center', valign: 'middle', color: o.color, wrap: false });
   }
   if ((side === 'left' || side === 'right') && lines.length && rack) drawSideLabel(out, rack, b, lines, side);
+}
+
+/** Round connector types get circular cut-outs; everything else (RJ45, keystone, …) rectangles. */
+function roundConnector(connector: string) {
+  return /xlr|bnc|speakon|ethercon|opticalcon|d-?series|d ?size|trs|1\/4|circ|round|f-?type|rca|lemo/i.test(connector);
+}
+
+/** Rough cut-outs for a patch panel's ports: rows × cols, evenly spread over the area. */
+function drawPanelCutouts(out: DLItem[], a: { x: number; y: number; w: number; h: number }, rows: number, cols: number, connector: string) {
+  const cw = a.w / Math.max(1, cols);
+  const ch = a.h / Math.max(1, rows);
+  const round = roundConnector(connector);
+  const small = /bnc|rca|f-?type|lemo/i.test(connector);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = a.x + (c + 0.5) * cw;
+      const cy = a.y + (r + 0.5) * ch;
+      if (round) {
+        const d = Math.min(cw, ch) * (small ? 0.5 : 0.72);
+        out.push({ t: 'path', d: ellipsePath(cx - d / 2, cy - d / 2, d, d), fill: HOLE, stroke: null });
+      } else {
+        const w = Math.min(cw * 0.7, ch * 0.75);
+        const h = Math.min(ch * 0.62, w * 0.85);
+        out.push({ t: 'rect', x: cx - w / 2, y: cy - h / 2, w, h, fill: HOLE, stroke: null });
+      }
+    }
+  }
 }
 
 /** A label beside the rack with a leader line pointing at the unit. */

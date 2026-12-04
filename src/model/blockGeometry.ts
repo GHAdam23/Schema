@@ -16,6 +16,13 @@ export const BLK = {
 export const SEP = ' - ';
 /** Narrowest patch panel block. */
 export const PANEL_MIN_W = 72;
+/** Patch panels: a line under the header with the port count ("24 PORTS"). */
+export const PANEL_COUNT_H = 9;
+
+/** Height above the first port row: the header, plus the port-count line on patch panels. */
+export function topH(def: BlockDef) {
+  return BLK.headerH + (def.panel ? PANEL_COUNT_H : 0);
+}
 
 export function portText(p: PortDef, side: Side): string {
   const parts = side === 'L' ? [p.name, p.signal, p.connector] : [p.connector, p.signal, p.name];
@@ -49,8 +56,8 @@ export function blockLayout(def: BlockDef, name: string): BlockLayout {
     const model = measureText(def.model, 'narrow', BLK.headerSize);
     const colW = Math.max(man, model) + BLK.pad * 2 + 2;
     const footer = measureText(name, 'narrow', BLK.footerSize) + BLK.pad * 4;
-    const w = Math.ceil(Math.max(PANEL_MIN_W, colW * 2, nw + 40, footer));
-    const res = { w, h: BLK.headerH + rows * BLK.rowH + BLK.footerH, rows, colW: w / 2 };
+    const w = Math.ceil(Math.max(PANEL_MIN_W, colW * 2, nw + 40, footer, measureText('999 PORTS · 999 NOT SHOWN', 'narrow', BLK.portSize) + BLK.pad * 2));
+    const res = { w, h: topH(def) + rows * BLK.rowH + BLK.footerH, rows, colW: w / 2 };
     m.set(name, res);
     return res;
   }
@@ -120,7 +127,7 @@ export function portAnchor(project: Project, obj: BlockObj, portId: string) {
   if (!f) return null;
   const L = blockLayout(def, dev.name);
   const s = obj.scale;
-  const y = obj.y + (BLK.headerH + f.index * BLK.rowH + BLK.rowH / 2) * s;
+  const y = obj.y + (topH(def) + f.index * BLK.rowH + BLK.rowH / 2) * s;
   const x = f.side === 'L' ? obj.x : obj.x + L.w * s;
   return { x, y, dir: f.side === 'L' ? ([-1, 0] as const) : ([1, 0] as const), side: f.side, port: f.port };
 }
@@ -134,7 +141,7 @@ export function portRowRect(project: Project, obj: BlockObj, side: Side, index: 
   const colW = L.w / 2;
   return {
     x: obj.x + (side === 'L' ? 0 : colW) * s,
-    y: obj.y + (BLK.headerH + index * BLK.rowH) * s,
+    y: obj.y + (topH(def) + index * BLK.rowH) * s,
     w: colW * s,
     h: BLK.rowH * s,
   };

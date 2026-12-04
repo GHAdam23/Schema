@@ -789,7 +789,25 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
           )),
         )}
       </details>
-      <div className="muted small">Hiding rows only affects this block; the device keeps its ports everywhere else.</div>
+      {(() => {
+        // Rows with no line at this block on this page (a patch panel row counts as used if either side is).
+        const pg = currentPage(s);
+        const used = new Set(pg.connections.flatMap((c) => [c.from, c.to]).filter((e) => e.objId === o.id && 'portId' in e).map((e) => (e as { portId: string }).portId));
+        const unused = all.filter((p) => !used.has(p.id) && !(base.panel && used.has(panelPartner(base, p.id)?.id ?? '')) && !hidden.has(p.id)).map((p) => p.id);
+        return (
+          <div className="btnrow small">
+            <button disabled={!unused.length} title="Hide every row that has no line on this block (on this page)" onClick={() => toggle(unused, true)}>
+              Hide unused rows{unused.length ? ` (${unused.length})` : ''}
+            </button>
+            <button disabled={!hidden.size} onClick={() => setHiddenPorts(o.id, [])}>
+              Show all rows
+            </button>
+          </div>
+        );
+      })()}
+      <div className="muted small">
+        Hiding rows only affects this block; the device keeps its ports everywhere else.{base.panel ? ' The panel still shows its total port count under the header.' : ''}
+      </div>
       <div className="sub">Ports</div>
       {o.defId && <div className="muted small">This block has its own port list (edited for this block only).</div>}
       <div className="btnrow">
