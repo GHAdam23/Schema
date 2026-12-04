@@ -34,7 +34,7 @@ import { axisOf, objBounds, resolveEndpoint, resolvePageRoutes, straightenDelta,
 import { isBox, normDeg, rotOf } from '../model/geom';
 import { devicePages, openEndSize, tagRowFit, tagSize, tagTargetPage, tagText } from '../model/tags';
 import { calloutTip, labelBox, labelBoxes, labelTAt, withLabelT, type LabelBox } from '../render/buildPage';
-import { currentPage, defaultLabel, getState, labelLast, nextLabel, setState, toast, updateProject, type PortRef } from './store';
+import { checkpoint, currentPage, defaultLabel, dropCheckpointIfUnchanged, getState, labelLast, nextLabel, setState, toast, updateProject, type PortRef } from './store';
 import { saveLibrary } from '../io/libraryStore';
 import { DEFAULT_AUTO_LABEL, formatLabel } from '../model/signals';
 import { ACCESSORY_NAMES, fits, isCustom, rackSpecOf, slotsOf, unitSpec } from '../model/rack';
@@ -601,7 +601,7 @@ const PAIR_GAP = 36;
  * "FROM (1) VR-1 SDI OUT 8" there. Re-pointing the tag replaces its automatic partner.
  * Part of the same undo step as the change that triggered it.
  */
-function syncTagPair(id: Id) {
+function syncTagPair(id: Id, quiet = false) {
   // 1. Drop the old automatic partner (a partner the user made stays, just unlinked).
   updateProject((d) => {
     for (const pg of d.pages) {
@@ -680,7 +680,32 @@ function syncTagPair(id: Id) {
     t.x = left ? a.x - PAIR_GAP - sz.w : a.x + PAIR_GAP;
     t.y = a.y - sz.h / 2;
   }, false);
-  toast(`Added the matching tag at ${p.devices[target.deviceId]?.name} ${tp === own ? 'on this page' : `on page ${ti + 1}`}.`);
+  if (!quiet) toast(`Added the matching tag at ${p.devices[target.deviceId]?.name || p.blockDefs[p.devices[target.deviceId]?.defId ?? '']?.model} ${tp === own ? 'on this page' : `on page ${ti + 1}`}.`);
+}
+
+/** Tag properties: add the matching tag at the far end (e.g. after it was deleted). One history step. */
+export function addTagPartner(id: Id) {
+  checkpoint('Add matching reference tag');
+  syncTagPair(id);
+  dropCheckpointIfUnchanged();
+}
+
+/**
+ * Tags made before same-page pairing existed: a tag on a line from a port that points at a port of
+ * a device drawn on its own page gets its partner there. Run when a project is opened / restored.
+ */
+export function repairSameTagPairs() {
+  const p = getState().project;
+  const todo: Id[] = [];
+  for (const pg of p.pages)
+    for (const t of pg.objects) {
+      if (t.kind !== 'tag' || t.open || t.pairId || !t.target?.portId) continue;
+      if (p.pages[tagTargetPage(p, t)] !== pg) continue;
+      const c = pg.connections.find((x) => x.from.objId === t.id || x.to.objId === t.id);
+      const far = c && (c.from.objId === t.id ? c.to : c.from);
+      if (far && isPortEndpoint(far)) todo.push(t.id);
+    }
+  for (const id of todo) syncTagPair(id, true);
 }
 
 /** Go to the page of a tag's device and select the instance there (and its port). */
@@ -796,8 +821,9 @@ export function deleteSelection() {
     pg.connections = pg.connections.filter((c) => !sel.has(c.id) && alive.has(c.from.objId) && alive.has(c.to.objId));
     pg.bundles = (pg.bundles ?? []).filter((b) => !sel.has(b.id));
     for (const p of d.pages) {
-      for (const o of p.objects) if (partners.has(o.id) && o.kind === 'tag' && o.auto && !opened.has(o.id) && p.connections.some((c) => c.from.objId === o.id || c.to.objId === o.id)) tagToOpenEnd(d, p, o);
-      p.objects = p.objects.filter((o) => !(partners.has(o.id) && o.kind === 'tag' && o.auto && !o.open));
+      // Either tag of a pair (made by hand or automatically) takes its partner with it.
+      for (const o of p.objects) if (partners.has(o.id) && o.kind === 'tag' && !o.open && !opened.has(o.id) && p.connections.some((c) => c.from.objId === o.id || c.to.objId === o.id)) tagToOpenEnd(d, p, o);
+      p.objects = p.objects.filter((o) => !(partners.has(o.id) && o.kind === 'tag' && !o.open));
       for (const o of p.objects) if (o.kind === 'tag' && o.pairId && (sel.has(o.pairId) || opened.has(o.pairId))) delete o.pairId;
     }
     gc(d);
@@ -810,7 +836,7 @@ export function deleteSelection() {
   if (gone.length || turned.length) {
     const last = getState().pastLog[getState().pastLog.length - 1];
     const n = gone.length + turned.length;
-    labelLast(last.label + `, ${plural(n, 'reference tag')} elsewhere`, [...(last.details ?? []), ...gone.map((g) => 'Removed: ' + g), ...turned.map((g) => 'Now an open end: ' + g)]);
+    labelLast(last.label + `, ${plural(n, 'linked reference tag')}`, [...(last.details ?? []), ...gone.map((g) => 'Removed: ' + g), ...turned.map((g) => 'Now an open end: ' + g)]);
   }
   setState({ selection: [], selectedPorts: [] });
 }

@@ -30,7 +30,7 @@ import { fitTextBox, textBoxOf, titleBlockObjects } from '../render/buildPage';
 import { devicePages, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
-import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR } from '../state/actions';
+import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner } from '../state/actions';
 import { blockFor, panelPartner } from '../model/blockGeometry';
 import { isBox } from '../model/geom';
 import { RackSection, RackUnitSection } from './RackProps';
@@ -650,6 +650,11 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
       {portBlock && (
         <button title="As tall as the row of the port it's attached to, in that row's font size — tags at neighbouring ports then don't overlap" onClick={() => patch((t) => Object.assign(t, tagRowFit(portBlock.scale)), 'Fit tag to row')}>
           Match row height
+        </button>
+      )}
+      {o.target?.portId && !o.pairId && portBlock && (
+        <button title="Add the tag pointing back at the port this tag points to (on that port's page — or this one)" onClick={() => addTagPartner(o.id)}>
+          Add matching tag at the far end
         </button>
       )}
       <button disabled={pi < 0} onClick={() => jumpToTag(o)} title="Double-clicking the tag does the same">

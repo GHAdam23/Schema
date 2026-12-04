@@ -226,15 +226,15 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
   if (pdef?.panel) {
     // Patch panel face: rough cut-outs on a grid (circles for round connectors, rectangles otherwise);
     // the label, if on the face, in a strip at the left.
-    const inner = { x: b.x + ear + 0.3 * k, y: b.y + 0.1 * k, w: b.w - ear * 2 - 0.6 * k, h: b.h - 0.2 * k };
-    let area = inner;
+    // Fixed padding: the same band at the top (where the label floats, if on the face) and at the
+    // bottom, so the cut-outs stay centred and the same size with or without a label.
+    const lh = 0.36 * k;
+    const inner = { x: b.x + ear + 0.3 * k, w: b.w - ear * 2 - 0.6 * k };
+    const area = { ...inner, y: b.y + lh, h: Math.max(0.2 * k, b.h - lh * 2) };
     if (side === 'face' && lines.length) {
-      // The label floats along the very top of the panel in small text; the cut-outs keep the full width.
-      const lh = 0.36 * k;
       const name = project.devices[o.deviceId]?.name ?? '';
       const text = [`${pdef.manufacturer} ${pdef.model}`.trim(), name].filter((t) => t.trim()).join(' · ');
       drawTextIn(out, { x: inner.x, y: b.y, w: inner.w, h: lh, text, fontSize: 0.28 * k, bold: false, align: 'center', valign: 'middle', color: o.color, wrap: false });
-      area = { ...inner, y: b.y + lh, h: b.y + b.h - 0.08 * k - (b.y + lh) };
     }
     drawPanelCutouts(out, area, pdef.panel.rows, pdef.panel.cols, pdef.left[0]?.connector ?? '');
     if ((side === 'left' || side === 'right') && lines.length && rack) drawSideLabel(out, rack, b, lines, side);
