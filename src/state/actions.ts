@@ -770,7 +770,11 @@ export function setCurved(ids: Id[], curved: boolean) {
   });
 }
 
-export function deleteSelection() {
+/**
+ * Delete the selection. With `keepLines` (default), a line from a deleted block / shape to something
+ * that stays is kept: its deleted end becomes an open end where the object was. (Cut drops them.)
+ */
+export function deleteSelection(keepLines = true) {
   const s = getState();
   const page0 = currentPage(s);
   // A selected snake trunk stands for its lines.
@@ -802,21 +806,60 @@ export function deleteSelection() {
   }
   // A tag's automatic partner at the far end goes too (becomes an open end if it has a line).
   const partners = new Set(page0.objects.filter((o): o is TagObj => o.kind === 'tag' && (sel.has(o.id) || opened.has(o.id)) && !!o.pairId).map((o) => o.pairId!));
+  // Lines from a deleted block / shape to something that stays keep going, to an open end.
+  const loose: { connId: Id; end: 'from' | 'to'; tag: TagObj; ep: Endpoint }[] = [];
+  if (keepLines)
+    for (const c of page0.connections) {
+      if (sel.has(c.id) || sel.has(c.from.objId) === sel.has(c.to.objId)) continue;
+      const end = sel.has(c.from.objId) ? 'from' : 'to';
+      const gone = c[end];
+      const stay = end === 'from' ? c.to : c.from;
+      const go = page0.objects.find((o) => o.id === gone.objId);
+      const so = page0.objects.find((o) => o.id === stay.objId);
+      if (!go || go.kind === 'tag' || !so || so.kind === 'tag') continue;
+      const a = resolveEndpoint(s.project, page0, gone);
+      if (!a) continue;
+      const fit = tagRowFit(go.kind === 'block' ? go.scale : 1);
+      const tag: TagObj = { id: newId('ob'), kind: 'tag', x: 0, y: 0, target: null, dir: 'auto', showPort: true, note: '', fontSize: fit.fontSize, height: fit.height, border: { color: OPEN_END_COLOR, width: 0.75, dash: 'solid' }, fill: null, open: true };
+      const sz = openEndSize(tag);
+      // The mark sits at the old anchor, on the side the line comes in from.
+      let ep: Endpoint;
+      if (a.dx !== 0) {
+        ep = { objId: tag.id, fx: a.dx < 0 ? 0 : 1, fy: 0.5 };
+        tag.x = a.dx < 0 ? a.x : a.x - sz.w;
+        tag.y = a.y - sz.h / 2;
+      } else {
+        ep = { objId: tag.id, fx: 0.5, fy: a.dy < 0 ? 0 : 1 };
+        tag.x = a.x - sz.w / 2;
+        tag.y = a.dy < 0 ? a.y : a.y - sz.h;
+      }
+      loose.push({ connId: c.id, end, tag, ep });
+    }
+  const looseIds = new Set(loose.map((l) => l.connId));
   const page = page0;
   const objs = page.objects.filter((o) => sel.has(o.id));
   const alive = new Set(page.objects.filter((o) => !sel.has(o.id)).map((o) => o.id));
-  const lines = page.connections.filter((c) => sel.has(c.id) || !alive.has(c.from.objId) || !alive.has(c.to.objId));
+  const lines = page.connections.filter((c) => !looseIds.has(c.id) && (sel.has(c.id) || !alive.has(c.from.objId) || !alive.has(c.to.objId)));
   const openedTags = page0.objects.filter((o) => opened.has(o.id));
   const what = [objs.length + openedTags.length ? plural(objs.length + openedTags.length, 'object') : '', lines.length ? plural(lines.length, 'line') : ''].filter(Boolean).join(', ');
-  nextLabel(`Delete ${what}${openedTags.length ? ` (${plural(openedTags.length, 'line')} left with an open end)` : ''}`, [
+  const nOpen = openedTags.length + loose.length;
+  nextLabel(`Delete ${what}${nOpen ? ` (${plural(nOpen, 'line')} left with an open end)` : ''}`, [
     ...objs.map((o) => describeObject(s.project, o)),
     ...openedTags.map((o) => describeObject(s.project, o) + ' → open end'),
     ...lines.map((c) => 'Line: ' + describeConnection(s.project, page, c)),
+    ...loose.map((l) => 'Kept with an open end: ' + describeConnection(s.project, page, page.connections.find((c) => c.id === l.connId)!)),
   ]);
   updateProject((d) => {
     const pg = pageDraft(d);
     pg.objects = pg.objects.filter((o) => !sel.has(o.id));
     for (const o of pg.objects) if (o.kind === 'tag' && opened.has(o.id)) tagToOpenEnd(d, pg, o);
+    for (const l of loose) {
+      pg.objects.push(l.tag as Draft<TagObj>);
+      const c = pg.connections.find((x) => x.id === l.connId)!;
+      c[l.end] = l.ep as Draft<Endpoint>;
+    }
+    // A snake whose lines lost a device is dissolved (its lines stay).
+    if (loose.length) pg.bundles = (pg.bundles ?? []).filter((b) => !b.connIds.some((id) => looseIds.has(id)));
     const alive = new Set(pg.objects.map((o) => o.id));
     pg.connections = pg.connections.filter((c) => !sel.has(c.id) && alive.has(c.from.objId) && alive.has(c.to.objId));
     pg.bundles = (pg.bundles ?? []).filter((b) => !sel.has(b.id));
@@ -1397,7 +1440,7 @@ export function hasClipboard() {
 
 export function cutSelection() {
   copySelection();
-  deleteSelection();
+  deleteSelection(false);
 }
 
 interface CopyOpts {
@@ -1789,7 +1832,10 @@ export function kindName(o: PageObject) {
 }
 
 export function describeObject(p: Project, o: PageObject) {
-  if (o.kind === 'block') return p.devices[o.deviceId]?.name ?? 'block';
+  if (o.kind === 'block') {
+    const dev = p.devices[o.deviceId];
+    return dev?.name || (dev && p.blockDefs[o.defId ?? dev.defId]?.model) || 'block';
+  }
   if (o.kind === 'tag') return o.open ? 'Open end' : `Tag "${tagText(p, o)}"`;
   if (o.kind === 'image') return 'Image';
   if (o.kind === 'line') return o.arrows === 'none' ? 'Line' : o.arrows === 'both' ? 'Double arrow' : 'Arrow';

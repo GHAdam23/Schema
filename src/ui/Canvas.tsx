@@ -178,6 +178,34 @@ export function Canvas() {
       }
     };
     window.addEventListener('schema:view', onView);
+    // Find: bring an object / line / snake into view (centred if it's off screen), keeping the zoom.
+    const onReveal = (e: Event) => {
+      const id = (e as CustomEvent).detail as string;
+      const s = getState();
+      const pg = currentPage(s);
+      let r: { x: number; y: number; w: number; h: number } | null = null;
+      const o = pg.objects.find((x) => x.id === id);
+      if (o) r = localBox(s.project, o);
+      else {
+        const routes = resolvePageRoutes(s.project, pg);
+        const ids = (pg.bundles ?? []).find((b) => b.id === id)?.connIds ?? [id];
+        const pts = ids.flatMap((cid) => routes.get(cid)?.pts ?? []);
+        if (pts.length) {
+          const xs = pts.map((q) => q.x);
+          const ys = pts.map((q) => q.y);
+          r = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+        }
+      }
+      const el = wrapRef.current;
+      if (!r || !el) return;
+      const box = el.getBoundingClientRect();
+      const v = viewRef.current;
+      const sx = r.x * v.z + v.px;
+      const sy = r.y * v.z + v.py;
+      const inView = sx >= 0 && sy >= 0 && sx + r.w * v.z <= box.width && sy + r.h * v.z <= box.height;
+      if (!inView) setView({ ...v, px: box.width / 2 - (r.x + r.w / 2) * v.z, py: box.height / 2 - (r.y + r.h / 2) * v.z });
+    };
+    window.addEventListener('schema:reveal', onReveal);
     // Start inline editing from the keyboard (type on a selected line to label it, Enter to edit).
     const onEdit = (e: Event) => {
       const d = (e as CustomEvent).detail as Editing;
@@ -186,6 +214,7 @@ export function Canvas() {
     window.addEventListener('schema:edit', onEdit);
     return () => {
       window.removeEventListener('schema:view', onView);
+      window.removeEventListener('schema:reveal', onReveal);
       window.removeEventListener('schema:edit', onEdit);
     };
   }, [fit]);

@@ -161,6 +161,7 @@ export function Toolbar() {
       <Section title="Edit" icon="edit">
         <Btn icon="undo" label="Undo" keys="Ctrl+Z" title="Undo" onClick={undo} disabled={!canUndo} />
         <Btn icon="redo" label="Redo" keys="Ctrl+Y" title="Redo" onClick={redo} disabled={!canRedo} />
+        <Btn icon="zoom" label="Find" keys="Ctrl+F" title="Find devices (friendly name, manufacturer, model) and cable labels on every page" onClick={() => window.dispatchEvent(new CustomEvent('schema:find'))} />
         <Btn icon="history" label="History" keys="Ctrl+H" title="Recent changes — see what changed and undo to any point" onClick={() => setState({ modal: { kind: 'history' } })} />
       </Section>
       <Section title="Tools" icon="cursor">

@@ -103,7 +103,11 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - For mapping existing systems: a line from a port whose far end **isn't known yet**. It ends in a bold **severed mark** (`—— //`, red by default, colour in its properties) — printed in the PDF too — and is listed in the cable list with To = "(unknown)" (each open end its own cable).
 - Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply).
 - Found where it goes: **drag the severed end onto a port** (or a shape / reference tag) — the line keeps its id, label and style and reroutes; or **Make reference tag…** (open-end or line properties) turns it into an off-page tag and opens the device/port picker (Cancel = back to an open end).
-- **Double-click** an open end = Make reference tag (4c). Deleting the line deletes its open end; open ends go with their block like tags. **Deleting a reference tag** whose line stays turns it into an open end instead of removing the line (its partner too — whichever of the two was made by hand — becoming an open end if it has a line, 4d); so does a tag whose device is deleted elsewhere (4c). Model: a `TagObj` with `open: true` and no target (lines can't start from it; dragging it moves it).
+- **Double-click** an open end = Make reference tag (4c). Deleting the line deletes its open end; open ends go with their block like tags. **Deleting a block or shape** with lines (round 5): the lines stay and get an open end where the object's port / side was (labels and routes kept; a snake they were in is dissolved; Cut still removes them, so cut-and-paste doesn't leave open ends behind). **Deleting a reference tag** whose line stays turns it into an open end instead of removing the line (its partner too — whichever of the two was made by hand — becoming an open end if it has a line, 4d); so does a tag whose device is deleted elsewhere (4c). Model: a `TagObj` with `open: true` and no target (lines can't start from it; dragging it moves it).
+
+### Find (round 5)
+- **Find** (toolbar Edit → Find, or **Ctrl+F**, which replaces the browser's find): a panel floating over the top right of the canvas searches **every page** for devices — friendly name, manufacturer, model (schematic blocks and rack units) — and cables — line labels and snake labels. Every word typed must match (any order, any case).
+- Results are grouped (Devices, Cables) with their page number; click one (or Enter / Shift+Enter to step through) to go to its page, select it and scroll it into view without changing the zoom. The panel stays open while you jump; Esc closes it. (`ui/FindPanel.tsx`; the canvas listens for a `schema:reveal` event.)
 
 ## 7. Devices across pages & reference tags
 
@@ -153,6 +157,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 2 feedback (see §11)
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
+- [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
 
 ## 10. Implementation notes (decisions made while building)
@@ -251,6 +256,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 5** (all addressed): deleting a block or shape keeps its lines, each ending in an open end (§6) · Find across all pages for devices (name / manufacturer / model) and cable / snake labels, Ctrl+F (§6 Find).
 
 **Phase 3 — round 4d** (all addressed): deleting either tag of a pair (hand-made or automatic) now does the same to its partner · same-page partner tags: worked for new tags on the current branch; tags made before that change never got one, so opening / restoring a project now adds the missing same-page partners, and a tag's properties have **Add matching tag at the far end** · rack patch panels: fixed, equal padding top and bottom, so cut-outs are centred and the same size with or without a face label.
 
