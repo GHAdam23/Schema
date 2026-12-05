@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockObj, Connection, Endpoint, Id, LineGlue, Page, PageObject, Project, RackAccessory, RackUnitObj, TagObj, TextualObj } from '../model/types';
 import type { Tool } from '../state/store';
 import { PAGE_SIZES, drawingArea } from '../model/defaults';
-import { blockFor, blockSize, BLK, portAnchor, portRowRect } from '../model/blockGeometry';
+import { blockFor, blockSize, BLK, portAnchor, portRowRect, topH } from '../model/blockGeometry';
 import {
   autoBends,
   axisOf,
@@ -29,6 +29,9 @@ import {
   addLine,
   defaultTail,
   addTag,
+  addOpenEnds,
+  openEndToTag,
+  connectOpenEnd,
   addText,
   lineBox,
   lineEnds,
@@ -512,6 +515,12 @@ export function Canvas() {
             if (t?.kind === 'line') t.ends = glue[0] || glue[1] ? glue : undefined;
           }
         }, false);
+        // Dragging an open end: show the port / shape it would connect to.
+        if (lone?.kind === 'tag' && lone.open) {
+          const t = openEndDropTarget(p, lone.id);
+          setHoverPort(t?.port ?? null);
+          setHoverShape(t?.shape ? { id: t.shape.objId, dot: t.shape } : null);
+        }
         return;
       }
       case 'rotate': {
@@ -672,6 +681,21 @@ export function Canvas() {
         break;
       case 'move':
         setLineSnap(null);
+        if (d.moved && d.ids.length === 1) {
+          // An open end dropped on a port (or a shape / tag): the line's far end is found.
+          const only = pg.objects.find((o) => o.id === d.ids[0]);
+          const t = only?.kind === 'tag' && only.open ? openEndDropTarget(p, only.id) : null;
+          setHoverPort(null);
+          setHoverShape(null);
+          if (t && only) {
+            const to: Endpoint = t.port ? { objId: t.port.objId, portId: t.port.portId } : t.shape!;
+            if (connectOpenEnd(only.id, to, false)) {
+              const cid = getState().selection[0];
+              if (cid) autoStraighten(cid);
+              break;
+            }
+          }
+        }
         if (d.moved) {
           settleUnits(d.ids, d.units ?? new Map());
           // A single image dragged onto a rack becomes that space's front panel.
@@ -759,8 +783,15 @@ export function Canvas() {
             setState({ selection: [id], selectedPorts: [] });
           }
         } else if (isPortEndpoint(d.from) && !hitObject(s.project, pg, p.x, p.y) && Math.hypot(p.x - d.start.x, p.y - d.start.y) * viewRef.current.z > 30) {
-          // Released on empty space: end the line in a reference tag and ask where it goes.
-          tagAtLineEnd(d.from, p);
+          // Released on empty space: end the line in a reference tag and ask where it goes, or
+          // (toolbar "Loose end: Open") leave its far end open.
+          if (s.prefs.looseEnd === 'open') {
+            const ports = d.multi?.length ? d.multi : [{ objId: d.from.objId, portId: d.from.portId }];
+            const a = resolveEndpoint(s.project, pg, d.from);
+            // One line: where it was let go (level with the port when close); several: each level with its port.
+            const y = ports.length === 1 ? (a && Math.abs(p.y - a.y) < 24 ? a.y : p.y) : undefined;
+            addOpenEnds(ports.map((x) => ({ objId: x.objId, portId: x.portId, x: snapV(p.x), y })));
+          } else tagAtLineEnd(d.from, p);
         }
         break;
       }
@@ -802,6 +833,22 @@ export function Canvas() {
     if (mode !== 'shift') lastPortClick.current = ph;
     const objIds = [...new Set(ports.map((x) => x.objId))];
     setState({ selectedPorts: ports, selection: objIds });
+  };
+
+  /** What an open end dragged to `p` would connect to: a port, or a side of a shape / tag. */
+  const openEndDropTarget = (p: Pt, selfId: Id): { port?: PortHit; shape?: ShapeDot } | null => {
+    const s = getState();
+    const pg = currentPage(s);
+    const hp = hitPort(s.project, pg, p.x, p.y);
+    if (hp) return { port: hp };
+    const sh = hitShape(s.project, pg, p.x, p.y, 6 / viewRef.current.z);
+    if (sh && sh.id !== selfId) return { shape: { objId: sh.id, ...outlinePointOf(s.project, sh, p.x, p.y) } };
+    const o = hitObjectExcept(s.project, pg, p, selfId);
+    if (o?.kind === 'tag' && !o.open) {
+      const b = localBox(s.project, o);
+      return { shape: { objId: o.id, fx: p.x < b.x + b.w / 2 ? 0 : 1, fy: 0.5 } };
+    }
+    return null;
   };
 
   const tagAtLineEnd = (from: Endpoint, p: Pt) => {
@@ -1043,7 +1090,10 @@ export function Canvas() {
     const o = hitObject(s.project, pg, p.x, p.y);
     if (!o) return;
     if (o.kind === 'block' || o.kind === 'rackunit') setEditing({ kind: 'device', id: o.id });
-    else if (o.kind === 'tag') jumpToTag(o);
+    else if (o.kind === 'tag') {
+      if (o.open) openEndToTag(o.id);
+      else jumpToTag(o);
+    }
     else if ('text' in o) setEditing({ kind: 'text', id: o.id });
   };
 
@@ -1331,7 +1381,7 @@ function blockPortYs(project: Project, o: BlockObj): number[] {
   const { def } = blockFor(project, o);
   if (!def) return [];
   const n = Math.max(def.left.length, def.right.length);
-  return Array.from({ length: n }, (_, i) => o.y + (BLK.headerH + i * BLK.rowH + BLK.rowH / 2) * o.scale);
+  return Array.from({ length: n }, (_, i) => o.y + (topH(def) + i * BLK.rowH + BLK.rowH / 2) * o.scale);
 }
 
 // ---------------------------------------------------------------------------------------------

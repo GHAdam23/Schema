@@ -41,6 +41,7 @@ function endOf(project: Project, page: Page, e: Endpoint): CableEnd {
     return portEnd(project, o.deviceId, e.portId, base?.id);
   }
   if (o.kind === 'tag') {
+    if (o.open) return { device: '(unknown)', port: '', connector: '', signal: '' };
     if (!o.target) return { device: '(tag, not linked)', port: '', connector: '', signal: '' };
     return portEnd(project, o.target.deviceId, o.target.portId);
   }
@@ -48,6 +49,8 @@ function endOf(project: Project, page: Page, e: Endpoint): CableEnd {
 }
 
 const key = (e: CableEnd) => `${e.device}\u0000${e.port}`;
+/** Open ends aren't the same place as each other: each counts as its own cable. */
+const keyOf = (e: CableEnd, c: { id: string }) => (e.device === '(unknown)' ? key(e) + c.id : key(e));
 
 export function cableList(project: Project): CableRow[] {
   const rows = new Map<string, CableRow>();
@@ -55,8 +58,8 @@ export function cableList(project: Project): CableRow[] {
     for (const c of pg.connections) {
       const from = endOf(project, pg, c.from);
       const to = endOf(project, pg, c.to);
-      const k1 = key(from) + '\u0001' + key(to);
-      const k2 = key(to) + '\u0001' + key(from);
+      const k1 = keyOf(from, c) + '\u0001' + keyOf(to, c);
+      const k2 = keyOf(to, c) + '\u0001' + keyOf(from, c);
       const hit = rows.get(k1) ?? rows.get(k2);
       if (hit) {
         if (!hit.pages.includes(pi + 1)) hit.pages.push(pi + 1);

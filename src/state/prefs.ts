@@ -16,6 +16,8 @@ export interface Prefs {
   /** Also write autosaves to the open .schema file (when it was opened/saved via the file picker). */
   autosaveToFile: boolean;
   backupsToKeep: number;
+  /** What a line dragged from a port and let go on empty space ends in: a reference tag or an open end. */
+  looseEnd: 'tag' | 'open';
 }
 
 const KEY = 'schema.prefs.v1';
@@ -34,6 +36,7 @@ export const DEFAULT_PREFS: Prefs = {
   signalTypes: DEFAULT_SIGNAL_TYPES,
   autosaveToFile: false,
   backupsToKeep: 20,
+  looseEnd: 'tag',
 };
 
 export function loadPrefs(): Prefs {

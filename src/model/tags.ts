@@ -63,6 +63,7 @@ export function tagDirection(project: Project, tag: TagObj): 'TO' | 'FROM' {
 }
 
 export function tagText(project: Project, tag: TagObj): string {
+  if (tag.open) return 'open end (far end not known yet)';
   const dir = tagDirection(project, tag);
   const parts: string[] = [dir];
   const dev = tag.target ? project.devices[tag.target.deviceId] : undefined;
@@ -86,7 +87,14 @@ export function tagFontSize(tag: TagObj) {
   return tag.height ? Math.min(tag.fontSize, Math.max(3, (tag.height - 1.5) / 1.15)) : tag.fontSize;
 }
 
+/** Open-end mark: a narrow box holding the severed mark (//). */
+export function openEndSize(tag: TagObj) {
+  const h = tag.height ?? 10;
+  return { w: Math.round(h * 1.1 * 2) / 2, h };
+}
+
 export function tagSize(project: Project, tag: TagObj) {
+  if (tag.open) return openEndSize(tag);
   const t = tagText(project, tag);
   const fs = tagFontSize(tag);
   return {

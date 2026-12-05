@@ -1,5 +1,5 @@
 import type { BlockObj, Page, PageObject, Project, Side } from '../model/types';
-import { blockFor, blockLayout, BLK } from '../model/blockGeometry';
+import { blockFor, blockLayout, BLK, topH } from '../model/blockGeometry';
 import { fromLocal, insideObj, localBox, toLocal } from '../model/geom';
 import { containerBand } from '../render/buildPage';
 import type { PortRef } from '../state/store';
@@ -20,11 +20,11 @@ export function portZones(project: Project, o: BlockObj) {
   const out = 6;
   const zones: { x: number; y: number; w: number; h: number; hit: PortHit }[] = [];
   def.left.forEach((p, i) => {
-    const y = o.y + (BLK.headerH + i * BLK.rowH) * s;
+    const y = o.y + (topH(def) + i * BLK.rowH) * s;
     zones.push({ x: o.x - out, y, w: zoneW + out, h: BLK.rowH * s, hit: { objId: o.id, portId: p.id, side: 'L', index: i } });
   });
   def.right.forEach((p, i) => {
-    const y = o.y + (BLK.headerH + i * BLK.rowH) * s;
+    const y = o.y + (topH(def) + i * BLK.rowH) * s;
     zones.push({ x: o.x + W - zoneW, y, w: zoneW + out, h: BLK.rowH * s, hit: { objId: o.id, portId: p.id, side: 'R', index: i } });
   });
   return zones;
@@ -107,7 +107,8 @@ export interface ShapeDot {
 export function hitShapeDot(project: Project, page: Page, x: number, y: number, tol: number): ShapeDot | null {
   for (let i = page.objects.length - 1; i >= 0; i--) {
     const o = page.objects[i];
-    if (o.kind === 'block' || o.kind === 'line' || o.kind === 'rack' || o.kind === 'rackunit') continue;
+    // (Open ends take no lines: dragging one moves it, to connect its line somewhere.)
+    if (o.kind === 'block' || o.kind === 'line' || o.kind === 'rack' || o.kind === 'rackunit' || (o.kind === 'tag' && o.open)) continue;
     for (const c of SIDE_CENTRES) {
       const p = dotPos(project, o, c);
       if (Math.hypot(p.x - x, p.y - y) <= tol) return { objId: o.id, ...c };
@@ -126,7 +127,8 @@ export function dotPos(project: Project, o: PageObject, c: { fx: number; fy: num
 export function hitShape(project: Project, page: Page, x: number, y: number, pad: number): PageObject | null {
   for (let i = page.objects.length - 1; i >= 0; i--) {
     const o = page.objects[i];
-    if (o.kind === 'block' || o.kind === 'line' || o.kind === 'rack' || o.kind === 'rackunit') continue;
+    // (Open ends take no lines: dragging one moves it, to connect its line somewhere.)
+    if (o.kind === 'block' || o.kind === 'line' || o.kind === 'rack' || o.kind === 'rackunit' || (o.kind === 'tag' && o.open)) continue;
     if (o.kind === 'container' ? hitsContainer(project, o, x, y, pad + 4) : insideObj(project, o, { x, y }, pad)) return o;
   }
   return null;

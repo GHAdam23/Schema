@@ -54,9 +54,26 @@ export function slotsOf(width: RackSpec['width']): number {
 }
 
 /** The definition a rack unit draws (its device's). */
+const ownDefCache = new WeakMap<Project['pages'], Map<Id, Id>>();
+
+/**
+ * The definition a rack unit draws: its device's, or — when a schematic block of that device has
+ * its own port list ("Edit ports — this instance", e.g. a patch panel's grid changed for this job) —
+ * that one, with the device's rack size.
+ */
 export function unitDef(project: Project, o: RackUnitObj): BlockDef | undefined {
   const dev = o.deviceId ? project.devices[o.deviceId] : undefined;
-  return dev ? project.blockDefs[dev.defId] : undefined;
+  if (!dev) return undefined;
+  const base = project.blockDefs[dev.defId];
+  let m = ownDefCache.get(project.pages);
+  if (!m) {
+    m = new Map();
+    for (const pg of project.pages) for (const b of pg.objects) if (b.kind === 'block' && b.defId && !m.has(b.deviceId)) m.set(b.deviceId, b.defId);
+    ownDefCache.set(project.pages, m);
+  }
+  const own = project.blockDefs[m.get(dev.id) ?? ''];
+  if (!own || !base) return base;
+  return own.rack === base.rack ? own : { ...own, rack: base.rack };
 }
 
 export function unitSpec(project: Project, o: RackUnitObj): UnitSpec {

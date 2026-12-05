@@ -145,8 +145,8 @@ function PositionGroup({ s, o }: { s: AppState; o: RackUnitObj }) {
       ) : rack ? (
         <>
           <div className="fieldgroup">
-            <label title="Lowest rack unit it occupies (1 = bottom)">
-              Bottom RU <NumberField min={1} max={rack.ru} step={1} width={52} value={o.u} onCommit={(v) => setUnitPosition(o.id, Math.round(v), o.slot)} />
+            <label title="The rack space it sits in: its lowest space if it is taller than 1U (1 = bottom of the rack)">
+              Rack slot <NumberField min={1} max={rack.ru} step={1} width={52} value={o.u} onCommit={(v) => setUnitPosition(o.id, Math.round(v), o.slot)} />
             </label>
             {slots > 1 && (
               <span className="seg">

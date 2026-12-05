@@ -1,4 +1,4 @@
-import type { BlockDef, Page, PageSizeId, Project } from './types';
+import type { BlockDef, Page, PageSizeId, PortDef, Project } from './types';
 import type { Prefs } from '../state/prefs';
 import { newId } from './ids';
 
@@ -38,6 +38,25 @@ export function newProject(prefs: Prefs): Project {
 
 export function emptyBlockDef(): BlockDef {
   return { id: newId('bd'), manufacturer: '', model: '', left: [], right: [] };
+}
+
+/**
+ * Patch panel ports from its grid: rows × cols numbered ports, each a pair left[i] / right[i] (same
+ * name, signal and connector) so a line can attach on either side. Existing port ids and names are
+ * kept by position; new ports are named by number.
+ */
+export function makePanelPorts(def: BlockDef, rows: number, cols: number, signal: string, connector: string): BlockDef {
+  rows = Math.max(1, Math.round(rows) || 1);
+  cols = Math.max(1, Math.round(cols) || 1);
+  const n = Math.min(512, rows * cols);
+  const left: PortDef[] = [];
+  const right: PortDef[] = [];
+  for (let i = 0; i < n; i++) {
+    const name = def.left[i]?.name || String(i + 1);
+    left.push({ id: def.left[i]?.id ?? newId('pt'), name, signal, connector, dir: 'IN' });
+    right.push({ id: def.right[i]?.id ?? newId('pt'), name, signal, connector, dir: 'OUT' });
+  }
+  return { ...def, panel: { rows, cols }, left, right };
 }
 
 /** Deep copy a block definition with a new id (port ids are kept, so connections survive updates). */

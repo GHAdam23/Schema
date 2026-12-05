@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockDef, BlockObj, Direction, PortDef, Project } from '../model/types';
 import { newId } from '../model/ids';
-import { cloneDef, emptyBlockDef } from '../model/project';
+import { cloneDef, emptyBlockDef, makePanelPorts } from '../model/project';
+import { panelMinRu, panelRowsPerU } from '../model/panel';
 import { blockLayout } from '../model/blockGeometry';
 import { drawObject } from '../render/buildPage';
 import type { DLItem } from '../render/displayList';
@@ -42,14 +43,14 @@ function incrementName(name: string, by: number): string {
   return m[1] + n + m[3];
 }
 
-export function BlockEditor({ target, defId, objId }: { target: 'library' | 'project' | 'instance'; defId: string | null; objId?: string }) {
+export function BlockEditor({ target, defId, objId, panel }: { target: 'library' | 'project' | 'instance'; defId: string | null; objId?: string; panel?: boolean }) {
   const library = useStore((s) => s.library);
   const project = useStore((s) => s.project);
   const signalTypes = useStore((s) => (target === 'library' ? s.prefs.signalTypes : s.project.signalTypes ?? s.prefs.signalTypes));
   const initial = useMemo<BlockDef>(() => {
     if (target === 'library') {
       const d = library.find((l) => l.id === defId);
-      return d ? cloneDef(d, d.id) : emptyBlockDef();
+      return d ? cloneDef(d, d.id) : panel ? newPanelDef(emptyBlockDef()) : emptyBlockDef();
     }
     if (target === 'instance') {
       // This block's own ports, or (first time) a copy of the device's — port ids kept so lines stay.
@@ -99,13 +100,22 @@ export function BlockEditor({ target, defId, objId }: { target: 'library' | 'pro
       toast('Enter a manufacturer and/or model.', 'warn');
       return;
     }
-    const clean: BlockDef = {
-      ...def,
-      manufacturer: def.manufacturer.trim(),
-      model: def.model.trim(),
-      left: def.left.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('left') })),
-      right: def.right.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('right') })),
-    };
+    const clean: BlockDef = def.panel
+      ? {
+          // Patch panel: every row kept (blank names fall back to the number), both sides alike.
+          ...def,
+          manufacturer: def.manufacturer.trim(),
+          model: def.model.trim(),
+          left: def.left.map((p, i) => ({ ...p, name: p.name.trim() || String(i + 1), dir: colDir('left') })),
+          right: def.right.map((p, i) => ({ ...p, name: def.left[i].name.trim() || String(i + 1), signal: def.left[i].signal, connector: def.left[i].connector, dir: colDir('right') })),
+        }
+      : {
+          ...def,
+          manufacturer: def.manufacturer.trim(),
+          model: def.model.trim(),
+          left: def.left.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('left') })),
+          right: def.right.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('right') })),
+        };
     if (target === 'library') upsertLibraryDef(clean);
     else if (target === 'instance') {
       const lost = saveInstanceDef(objId!, clean);
@@ -301,7 +311,7 @@ export function BlockEditor({ target, defId, objId }: { target: 'library' | 'pro
 
   // Paste anywhere in the dialog (not inside a cell) inserts rows.
   const onRootPaste = (e: React.ClipboardEvent) => {
-    if ((e.target as HTMLElement).closest('input, textarea')) return;
+    if (def.panel || (e.target as HTMLElement).closest('input, textarea')) return;
     const text = e.clipboardData.getData('text/plain');
     if (!text) return;
     e.preventDefault();
@@ -329,8 +339,28 @@ export function BlockEditor({ target, defId, objId }: { target: 'library' | 'pro
               </label>
             </div>
             {target !== 'instance' && (
-              <RackSizeFields rack={def.rack} onChange={(rack) => commit({ ...def, rack })} />
+              <div className="be-header" title="A patch panel has no IN / OUT columns: one row per port, with lines on either side">
+                <label>
+                  Kind
+                  <select
+                    value={def.panel ? 'panel' : 'device'}
+                    onChange={(e) => {
+                      if (e.target.value === 'panel') commit(newPanelDef(def));
+                      else commit({ ...def, panel: undefined, right: [] });
+                    }}
+                  >
+                    <option value="device">Device (IN / OUT columns)</option>
+                    <option value="panel">Patch panel (rows, lines on both sides)</option>
+                  </select>
+                </label>
+              </div>
             )}
+            {target !== 'instance' && (
+              <RackSizeFields rack={def.rack} onChange={(rack) => commit(fitPanelRu({ ...def, rack }))} />
+            )}
+            {def.panel && <PanelFields def={def} signalTypes={signalTypes} maxRu={target === 'instance' ? initial.rack?.ru ?? 1 : undefined} onChange={(d) => commit(fitPanelRu(d))} />}
+            {!def.panel && (
+            <>
             <div className="be-tools">
               <button onClick={() => addRow(activeCol)}>+ Row</button>
               <button disabled={!sel.size} onClick={deleteRows}>
@@ -414,6 +444,8 @@ export function BlockEditor({ target, defId, objId }: { target: 'library' | 'pro
               Click row numbers to select (Shift = range, Ctrl = toggle). Paste rows copied from Excel (Port, Signal, Connector) into a cell or
               anywhere in the grid.
             </div>
+            </>
+            )}
           </div>
           <div className="be-preview">
             <div className="be-grid-title">Preview</div>
@@ -444,6 +476,127 @@ export function BlockEditor({ target, defId, objId }: { target: 'library' | 'pro
   );
 }
 
+
+/** A new patch panel (or a device turned into one): 2 × 12 by default, 1RU. */
+function newPanelDef(def: BlockDef): BlockDef {
+  const sig = def.left[0]?.signal ?? 'DATA';
+  const con = def.left[0]?.connector ?? 'RJ45';
+  const d = makePanelPorts({ ...def, left: [], right: [] }, 2, 12, sig, con);
+  return { ...d, rack: def.rack ?? { ru: 1, width: 'full' } };
+}
+
+/** A rack-mounted patch panel is at least as tall as its rows need (2 rows of RJ45 / 1 row of XLR per U). */
+function fitPanelRu(d: BlockDef): BlockDef {
+  if (!d.panel || !d.rack || d.rack.width === 'custom') return d;
+  const min = panelMinRu(d);
+  return d.rack.ru < min ? { ...d, rack: { ...d.rack, ru: min } } : d;
+}
+
+/** Whole-number field that can be cleared while typing; applies each valid number, restores on leaving. */
+function IntField({ value, min, max, onCommit, title }: { value: number; min: number; max: number; onCommit: (v: number) => void; title?: string }) {
+  const [text, setText] = useState(String(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(String(value));
+  }, [value]);
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      title={title}
+      value={text}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => {
+        focused.current = false;
+        setText(String(value));
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = Math.round(Number(e.target.value));
+        if (e.target.value.trim() !== '' && v >= min && v <= max) onCommit(v);
+      }}
+    />
+  );
+}
+
+/** Patch panel: grid (gives the port count), one signal + connector for all ports, port names. */
+function PanelFields({ def, signalTypes, onChange, maxRu }: { def: BlockDef; signalTypes: string[]; onChange: (d: BlockDef) => void; maxRu?: number }) {
+  const g = def.panel!;
+  const sig = def.left[0]?.signal ?? '';
+  const con = def.left[0]?.connector ?? '';
+  // Ports dropped by a smaller grid come back (same ids and names) when it grows again while typing.
+  const pool = useRef<{ left: PortDef[]; right: PortDef[] }>({ left: [], right: [] });
+  const keep = (cur: PortDef[], old: PortDef[]) => Array.from({ length: Math.max(cur.length, old.length) }, (_, i) => cur[i] ?? old[i]);
+  pool.current = { left: keep(def.left, pool.current.left), right: keep(def.right, pool.current.right) };
+  const perU = panelRowsPerU(con);
+  // This instance only: the rack height is the device's, so the rows are limited by it.
+  const maxRows = maxRu ? maxRu * perU : 8;
+  const regrid = (rows: number, cols: number, signal = sig, connector = con) => {
+    const lim = maxRu ? maxRu * panelRowsPerU(connector) : 8;
+    onChange(makePanelPorts({ ...def, ...pool.current }, Math.min(rows, lim), cols, signal, connector));
+  };
+  const rename = (i: number, name: string) =>
+    onChange({ ...def, left: def.left.map((p, k) => (k === i ? { ...p, name } : p)), right: def.right.map((p, k) => (k === i ? { ...p, name } : p)) });
+  const sigs = sig && !signalTypes.includes(sig) ? [sig, ...signalTypes] : signalTypes;
+  return (
+    <>
+      <div className="be-header">
+        <label title="Rows of ports on the panel's face">
+          Rows
+          <IntField min={1} max={maxRows} value={g.rows} onCommit={(v) => regrid(v, g.cols)} />
+        </label>
+        <label title="Ports per row">
+          Columns
+          <IntField min={1} max={96} value={g.cols} onCommit={(v) => regrid(g.rows, v)} />
+        </label>
+        <label>
+          Signal
+          <select value={sig} onChange={(e) => regrid(g.rows, g.cols, e.target.value, con)}>
+            <option value="">—</option>
+            {sigs.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Connector
+          <input value={con} placeholder="e.g. RJ45, XLR" onChange={(e) => regrid(g.rows, g.cols, sig, e.target.value)} />
+        </label>
+      </div>
+      <div className="muted small">
+        {g.rows} × {g.cols} = <b>{def.left.length} ports</b>. Each port is one row on the schematic; a line can attach on either side of it.{' '}
+        {perU === 1 ? 'XLR-size connectors: 1 row per U' : 'RJ45-size connectors: up to 2 rows per U'}
+        {maxRu ? ` — at most ${maxRows} row${maxRows > 1 ? 's' : ''} in this ${maxRu}U panel.` : def.rack && def.rack.width !== 'custom' ? ` — needs at least ${panelMinRu(def)}U (the height follows the rows).` : '.'}
+      </div>
+      <div className="be-grids">
+        <div className="be-grid active">
+          <div className="be-grid-title">Ports</div>
+          <table>
+            <thead>
+              <tr>
+                <th />
+                <th>Port name</th>
+              </tr>
+            </thead>
+            <tbody>
+              {def.left.map((p, i) => (
+                <tr key={p.id}>
+                  <td className="rowhead">{i + 1}</td>
+                  <td>
+                    <input value={p.name} onChange={(e) => rename(i, e.target.value)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
 
 function BlockPreview({ def }: { def: BlockDef }) {
   const name = 'FRIENDLY NAME';

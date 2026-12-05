@@ -1,4 +1,5 @@
 import type { Project } from '../model/types';
+import { repairSameTagPairs } from './actions';
 import { newProject } from '../model/project';
 import { deserializeProject, serializeProject } from '../io/projectFile';
 import { download, fsaSupported, saveAs, SCHEMA_TYPES, writeHandle } from '../io/files';
@@ -30,6 +31,7 @@ export async function openProjectCmd() {
       const f = await h.getFile();
       const p = deserializeProject(new Uint8Array(await f.arrayBuffer()));
       replaceProject(p, h, f.name);
+      repairSameTagPairs();
     } else {
       const inp = document.createElement('input');
       inp.type = 'file';
@@ -38,6 +40,7 @@ export async function openProjectCmd() {
         const f = inp.files?.[0];
         if (!f) return;
         replaceProject(deserializeProject(new Uint8Array(await f.arrayBuffer())), null, f.name);
+        repairSameTagPairs();
       };
       inp.click();
       return;
@@ -202,6 +205,7 @@ async function addBackup(reason: BackupRecord['reason']) {
 export function restoreBackup(b: BackupRecord) {
   if (!confirmDiscard()) return;
   replaceProject(deserializeProject(b.bytes), null, '');
+  repairSameTagPairs();
   setState({ dirty: true });
   toast(`Restored backup from ${new Date(b.at).toLocaleString()}. Use Save As to keep it.`);
 }
@@ -220,6 +224,7 @@ export async function initAutosave() {
     const rec = await idbGet<AutosaveRecord>(AUTOSAVE_KEY);
     if (rec?.project) {
       replaceProject(rec.project, rec.handle ?? null, rec.fileName ?? '');
+      repairSameTagPairs();
       setState({ dirty: rec.dirty });
     }
     const backups = await listBackups();

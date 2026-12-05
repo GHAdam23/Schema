@@ -1,5 +1,6 @@
 // Rack elevations: adding racks, mounting devices / accessories / images, moving units between spaces.
 // Nothing is placed automatically: a unit goes exactly where it's dropped, or not at all.
+import { panelMinRu } from '../model/panel';
 import type { Draft } from 'immer';
 import type { Asset, BlockDef, Id, Page, Project, ProjectDevice, RackAccessory, RackObj, RackSpec, RackUnitObj } from '../model/types';
 import { newId } from '../model/ids';
@@ -296,6 +297,8 @@ export function setRackSpec(defId: Id, patch: Partial<RackSpec>) {
   updateProject((d) => {
     const dd = d.blockDefs[defId];
     dd.rack = { ru: cur.ru, width: cur.width, ...dd.rack, ...patch };
+    // A patch panel stays tall enough for its rows (2 rows of RJ45 / 1 row of XLR per U).
+    if (dd.panel && dd.rack.width !== 'custom') dd.rack.ru = Math.max(dd.rack.ru, panelMinRu(dd as BlockDef));
     if (!dd.rack.depth) delete dd.rack.depth;
     if (dd.rack.width !== 'custom') {
       delete dd.rack.w;
