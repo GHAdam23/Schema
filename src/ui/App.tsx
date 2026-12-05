@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { FindPanel } from './FindPanel';
 import { Canvas } from './Canvas';
 import { Toolbar } from './Toolbar';
 import { PageTabs } from './PageTabs';
@@ -31,6 +32,12 @@ export function App() {
   const dirty = useStore((s) => s.dirty);
   const fileName = useStore((s) => s.fileName);
   const projectName = useStore((s) => s.project.info.name);
+  const [findOpen, setFindOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setFindOpen(true);
+    window.addEventListener('schema:find', open);
+    return () => window.removeEventListener('schema:find', open);
+  }, []);
 
   useEffect(() => {
     document.title = `${dirty ? '• ' : ''}${fileName || projectName || 'Untitled'} — Schema`;
@@ -38,6 +45,12 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+F: find across all pages (instead of the browser's find), from anywhere.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !getState().modal) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('schema:find'));
+        return;
+      }
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, select, [contenteditable=true]')) return;
       // An inline editor that hasn't taken focus yet (fast typing): send the keystroke to it.
@@ -186,6 +199,7 @@ export function App() {
       <div className="main">
         <LibraryPanel />
         <div className="center">
+          {findOpen && <FindPanel onClose={() => setFindOpen(false)} />}
           <Canvas />
           <PageTabs />
         </div>
