@@ -2258,3 +2258,103 @@ function rescaleBlocks(project: Project, oldPg: Page, pg: Draft<Page>, f: number
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Loose ends with the same label: the two halves of one cable
+
+interface LooseHalf {
+  pageId: Id;
+  connId: Id;
+  tagId: Id;
+  /** The port the line starts from. */
+  blockId: Id;
+  deviceId: Id;
+  portId: Id;
+}
+
+/** A line from a block port to an open end or a tag that points nowhere yet. */
+function looseHalf(page: Page, c: Connection): LooseHalf | null {
+  for (const [a, b] of [
+    [c.from, c.to],
+    [c.to, c.from],
+  ] as const) {
+    if (!isPortEndpoint(a) || isPortEndpoint(b)) continue;
+    const tag = page.objects.find((o) => o.id === b.objId);
+    const blk = page.objects.find((o) => o.id === a.objId);
+    if (tag?.kind !== 'tag' || (!tag.open && tag.target) || blk?.kind !== 'block') continue;
+    return { pageId: page.id, connId: c.id, tagId: tag.id, blockId: blk.id, deviceId: blk.deviceId, portId: a.portId };
+  }
+  return null;
+}
+
+const normLabel = (l: string) => l.trim().toUpperCase();
+
+/** The other loose line in the project with the same label as this loose line (only if exactly one). */
+export function looseLabelMatch(connId: Id): [LooseHalf, LooseHalf] | null {
+  const p = getState().project;
+  let mine: LooseHalf | null = null;
+  let label = '';
+  for (const pg of p.pages) {
+    const c = pg.connections.find((x) => x.id === connId);
+    if (c) {
+      mine = looseHalf(pg, c);
+      label = normLabel(c.label);
+    }
+  }
+  if (!mine || !label) return null;
+  const others: LooseHalf[] = [];
+  for (const pg of p.pages)
+    for (const c of pg.connections) {
+      if (c.id === connId || normLabel(c.label) !== label) continue;
+      const h = looseHalf(pg, c);
+      if (h && !(h.deviceId === mine.deviceId && h.portId === mine.portId)) others.push(h);
+    }
+  return others.length === 1 ? [mine, others[0]] : null;
+}
+
+/** After a loose line gets its label: if another loose line has the same label, offer to link them. */
+export function offerLooseLink(connId: Id) {
+  const m = looseLabelMatch(connId);
+  if (!m) return;
+  const p = getState().project;
+  const [a, b] = m;
+  const pi = p.pages.findIndex((pg) => pg.id === b.pageId);
+  const devB = p.devices[b.deviceId];
+  const portB = findPort(p.blockDefs[devB?.defId ?? ""]!, b.portId)?.port.name ?? "";
+  const label = p.pages.flatMap((pg) => pg.connections).find((c) => c.id === a.connId)?.label ?? '';
+  const where = b.pageId === a.pageId ? 'on this page' : `on page ${pi + 1}`;
+  toast(`"${label}" is also a loose end at ${devB?.name || p.blockDefs[devB?.defId ?? '']?.model || 'a device'} ${portB} ${where}. Link the two ends with reference tags?`, 'info', 12000, {
+    label: 'Link with tags',
+    run: () => linkLooseEnds(a, b),
+  });
+}
+
+/** Turn both loose ends into reference tags pointing at each other's port, paired. One undo step. */
+export function linkLooseEnds(a: LooseHalf, b: LooseHalf) {
+  const p0 = getState().project;
+  const label = p0.pages.flatMap((pg) => pg.connections).find((c) => c.id === a.connId)?.label ?? '';
+  nextLabel(`Link "${label}" ends with reference tags`);
+  updateProject((d) => {
+    for (const [me, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const pg = d.pages.find((x) => x.id === me.pageId);
+      const t = pg?.objects.find((o) => o.id === me.tagId);
+      const c = pg?.connections.find((x) => x.id === me.connId);
+      if (!pg || t?.kind !== 'tag' || !c) continue;
+      const end = c.from.objId === t.id ? c.from : c.to;
+      const w0 = tagSize(d as Project, t as TagObj).w;
+      if (t.open) {
+        t.open = undefined;
+        t.border = { color: '#000000', width: 0.75, dash: 'solid' };
+      }
+      t.target = { deviceId: other.deviceId, portId: other.portId };
+      t.auto = undefined;
+      t.pairId = other.tagId;
+      // A tag attached on its right side grows to the left (the line end stays put).
+      if (!isPortEndpoint(end) && 'fx' in end && end.fx === 1) t.x -= tagSize(d as Project, t as TagObj).w - w0;
+    }
+  });
+  toast('Linked: each end now has a reference tag to the other.');
+}

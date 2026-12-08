@@ -31,7 +31,7 @@ import { fitTextBox, textBoxOf, titleBlockObjects } from '../render/buildPage';
 import { devicePages, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
-import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner } from '../state/actions';
+import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner, offerLooseLink } from '../state/actions';
 import { blockFor, panelPartner } from '../model/blockGeometry';
 import { isBox } from '../model/geom';
 import { RackSection, RackUnitSection } from './RackProps';
@@ -998,7 +998,11 @@ function ConnectionSection({ s, c }: { s: AppState; c: Connection }) {
         </div>
       )}
       <Field label="Label">
-        <input key={c.id + c.label} defaultValue={c.label} placeholder="e.g. DD-301" onBlur={(e) => e.target.value !== c.label && patchConnections([c.id], (x) => void (x.label = e.target.value.trim()))} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <input key={c.id + c.label} defaultValue={c.label} placeholder="e.g. DD-301" onBlur={(e) => {
+            if (e.target.value === c.label) return;
+            patchConnections([c.id], (x) => void (x.label = e.target.value.trim()));
+            if (e.target.value.trim()) offerLooseLink(c.id);
+          }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </Field>
       {!bundle && (
         <label className="check" title="Repeat the label near each end instead of once along the line — handy for tracing long lines">

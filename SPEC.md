@@ -104,7 +104,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ### Open ends (Phase 3 round 4)
 - For mapping existing systems: a line from a port whose far end **isn't known yet**. It ends in a bold **severed mark** (`—— //`, red by default, colour in its properties) — printed in the PDF too — and is listed in the cable list with To = "(unknown)" (each open end its own cable).
-- Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply); shortcut **O** with ports selected (round 6). Labelling a line to an open end **lengthens the stub as you type** so the label fits (only ever longer; straight, level stubs; undo restores both; round 6).
+- Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply); shortcut **O** with ports selected (round 6). **Matching labels** (round 8): when a loose line (port → open end, or → a tag that points nowhere yet) gets a label (typed on the line or in its properties) that exactly one other loose line in the project already has (case ignored, any page), a toast offers **Link with tags**: both loose ends become reference tags pointing at each other's port, paired (TO / FROM), as one undo step; "Not now" / waiting 12 s leaves them as they are. Labelling a line to an open end **lengthens the stub as you type** so the label fits (only ever longer; straight, level stubs; undo restores both; round 6).
 - Found where it goes: **drag the severed end onto a port** (or a shape / reference tag) — the line keeps its id, label and style and reroutes; or **Make reference tag…** (open-end or line properties) turns it into an off-page tag and opens the device/port picker (Cancel = back to an open end).
 - **Double-click** an open end = Make reference tag (4c). Deleting the line deletes its open end; open ends go with their block like tags. **Deleting a block or shape** with lines (round 5): the lines stay and get an open end where the object's port / side was (labels and routes kept; a snake they were in is dissolved; Cut still removes them, so cut-and-paste doesn't leave open ends behind). **Deleting a reference tag** whose line stays turns it into an open end instead of removing the line (its partner too — whichever of the two was made by hand — becoming an open end if it has a line, 4d); so does a tag whose device is deleted elsewhere (4c). Model: a `TagObj` with `open: true` and no target (lines can't start from it; dragging it moves it).
 
@@ -161,6 +161,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 8 feedback (see §11): offer to link loose ends with matching labels by reference tags
 - [x] Round 7 feedback (see §11): project / page default text sizes (line labels, blocks, new text), 9 pt default
 - [x] Round 6 feedback (see §11): Dup +1 letters, editor cancel warning, full autosave to file + status, equal-spacing guides, O shortcut + growing open-end stubs, spread lines on shape sides, block fill
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
@@ -261,6 +262,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 8** (all addressed): typing a label on a loose end that matches another loose end's label offers (toast) to link the two with reference tags (§6 Open ends). · fix: automatic routes around blocks broke for blocks at a fractional scale (e.g. after changing the block text size): the router's 0.01 pt grid rounding left a tiny jog at the start that was read as a bend, sending the line back through its own block. The grid now keeps exact anchor coordinates.
 
 **Phase 3 — round 7** (all addressed): project-wide and page-wide default text sizes for line labels, blocks and new text, starting at 9 pt; blocks at 100% have 9 pt port text (§5).
 

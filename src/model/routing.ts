@@ -404,7 +404,15 @@ function searchRoute(s: Anchor, e: Anchor, obstacles: Rect[]): number[] | null {
       return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
     })
     .filter((r) => !inside(S1, r) && !inside(E1, r));
-  const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 100) / 100))].sort((a, b) => a - b);
+  // Grid lines, deduplicated to 0.01 pt but keeping the exact first value of each (the stub
+  // points come first), so the route starts and ends exactly level with fractional anchors
+  // (scaled blocks) instead of with a tiny jog that reads as an extra bend.
+  const key = (n: number) => Math.round(n * 100);
+  const uniq = (v: number[]) => {
+    const m = new Map<number, number>();
+    for (const n of v) if (!m.has(key(n))) m.set(key(n), n);
+    return [...m.values()].sort((a, b) => a - b);
+  };
   const xs = uniq([S1.x, E1.x, (S1.x + E1.x) / 2, ...obs.flatMap((r) => [r.x, r.x + r.w])]);
   const ys = uniq([S1.y, E1.y, (S1.y + E1.y) / 2, ...obs.flatMap((r) => [r.y, r.y + r.h])]);
   const nx = xs.length;
@@ -412,10 +420,10 @@ function searchRoute(s: Anchor, e: Anchor, obstacles: Rect[]): number[] | null {
   const ok = new Uint8Array(nx * ny);
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++) ok[j * nx + i] = obs.some((r) => inside({ x: xs[i], y: ys[j] }, r)) ? 0 : 1;
-  const si = xs.indexOf(Math.round(S1.x * 100) / 100);
-  const sj = ys.indexOf(Math.round(S1.y * 100) / 100);
-  const ei = xs.indexOf(Math.round(E1.x * 100) / 100);
-  const ej = ys.indexOf(Math.round(E1.y * 100) / 100);
+  const si = xs.findIndex((v) => key(v) === key(S1.x));
+  const sj = ys.findIndex((v) => key(v) === key(S1.y));
+  const ei = xs.findIndex((v) => key(v) === key(E1.x));
+  const ej = ys.findIndex((v) => key(v) === key(E1.y));
   if (si < 0 || sj < 0 || ei < 0 || ej < 0) return null;
   // Directions: 0 +x, 1 -x, 2 +y, 3 -y
   const DX = [1, -1, 0, 0];
@@ -501,7 +509,7 @@ function searchRoute(s: Anchor, e: Anchor, obstacles: Rect[]): number[] | null {
   // Convert the polyline to bend coordinates (see the top of this file).
   const bends: number[] = [];
   for (let k = 1; k <= pts.length - 3; k++) {
-    const horiz = Math.abs(pts[k - 1].y - pts[k].y) < 1e-6;
+    const horiz = Math.abs(pts[k - 1].y - pts[k].y) < Math.abs(pts[k - 1].x - pts[k].x);
     bends.push(horiz ? pts[k].x : pts[k].y);
   }
   return bendsValid(bends, s, e) ? bends : null;
