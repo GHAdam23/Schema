@@ -88,6 +88,8 @@ export interface BlockObj extends ObjBase {
   defId?: Id;
   /** Rows hidden on this block (e.g. the audio ports on a network page). */
   hidden?: Id[];
+  /** Background colour; undefined = white, null = no fill (transparent). */
+  fill?: string | null;
 }
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -111,6 +113,11 @@ interface BoxBase extends ObjBase {
   h: number;
   /** Rotation in degrees, clockwise, about the box centre. */
   rot?: number;
+  /**
+   * Spread the lines that attach to the same side (at its centre) evenly along that side —
+   * two at 1/3 and 2/3, three at quarters, … — instead of all on the centre point.
+   */
+  stagger?: boolean;
 }
 
 export interface TextObj extends BoxBase, TextProps {

@@ -32,6 +32,9 @@ export async function openProjectCmd() {
       const p = deserializeProject(new Uint8Array(await f.arrayBuffer()));
       replaceProject(p, h, f.name);
       repairSameTagPairs();
+      setState({ dirty: false, savedAt: f.lastModified ? new Date(f.lastModified).toISOString() : null });
+      // Ask for write access now, so changes are saved into the file as you work.
+      await connectFile(true);
     } else {
       const inp = document.createElement('input');
       inp.type = 'file';
@@ -78,7 +81,7 @@ export async function saveCmd(forceAs = false) {
     } else {
       handle = await saveAs(blob, suggestedName(), SCHEMA_TYPES);
     }
-    setState({ fileHandle: handle, fileName: handle?.name ?? suggestedName(), dirty: false });
+    setState({ fileHandle: handle, fileName: handle?.name ?? suggestedName(), dirty: false, fileWritable: !!handle, savedAt: handle ? new Date().toISOString() : getState().savedAt });
     await addBackup('save');
     await writeAutosave();
     toast('Saved.');
@@ -157,6 +160,7 @@ interface AutosaveRecord {
   fileName: string;
   handle: FileSystemFileHandle | null;
   dirty: boolean;
+  savedAt?: string | null;
   at: string;
 }
 
@@ -174,7 +178,7 @@ const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
 
 async function writeAutosave() {
   const s = getState();
-  const rec: AutosaveRecord = { project: s.project, fileName: s.fileName, handle: s.fileHandle, dirty: s.dirty, at: new Date().toISOString() };
+  const rec: AutosaveRecord = { project: s.project, fileName: s.fileName, handle: s.fileHandle, dirty: s.dirty, savedAt: s.savedAt, at: new Date().toISOString() };
   try {
     await idbSet(AUTOSAVE_KEY, rec);
   } catch (e) {
@@ -225,7 +229,8 @@ export async function initAutosave() {
     if (rec?.project) {
       replaceProject(rec.project, rec.handle ?? null, rec.fileName ?? '');
       repairSameTagPairs();
-      setState({ dirty: rec.dirty });
+      setState({ dirty: rec.dirty, savedAt: rec.savedAt ?? null });
+      await connectFile(false);
     }
     const backups = await listBackups();
     if (backups[0]) lastBackupAt = new Date(backups[0].at).getTime();
@@ -245,20 +250,53 @@ export async function initAutosave() {
         await addBackup('auto');
       }
     }, 1500);
-    if (s.prefs.autosaveToFile && s.fileHandle && s.dirty) {
-      clearTimeout(fileTimer);
-      fileTimer = window.setTimeout(async () => {
-        const st = getState();
-        if (!st.fileHandle) return;
-        try {
-          const perm = st.fileHandle.queryPermission ? await st.fileHandle.queryPermission({ mode: 'readwrite' }) : 'granted';
-          if (perm !== 'granted') return;
-          await writeHandle(st.fileHandle, new Blob([serializeProject(st.project) as BlobPart]));
-          setState({ dirty: false });
-        } catch (e) {
-          console.warn('Autosave to file failed', e);
-        }
-      }, 5000);
-    }
+    if (s.fileHandle && s.fileWritable && s.dirty) scheduleFileWrite();
   });
+}
+
+/**
+ * Check (or, from a click, ask for) permission to write the open file. With it, every change is
+ * saved into the file a moment later; without it the work is only in the browser.
+ */
+export async function connectFile(ask: boolean): Promise<boolean> {
+  const h = getState().fileHandle;
+  if (!h) return false;
+  try {
+    let perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+    if (perm !== 'granted' && ask && h.requestPermission) perm = await h.requestPermission({ mode: 'readwrite' });
+    const ok = perm === 'granted';
+    setState({ fileWritable: ok });
+    if (ok && getState().dirty) scheduleFileWrite(0);
+    return ok;
+  } catch {
+    setState({ fileWritable: false });
+    return false;
+  }
+}
+
+/** The status indicator was clicked: reconnect the file, or save the project to a file. */
+export async function syncFileCmd() {
+  const s = getState();
+  if (s.fileHandle && (await connectFile(true))) return;
+  await saveCmd(!s.fileHandle);
+}
+
+function scheduleFileWrite(ms = 2000) {
+  clearTimeout(fileTimer);
+  fileTimer = window.setTimeout(async () => {
+    const st = getState();
+    if (!st.fileHandle || !st.fileWritable || !st.dirty) return;
+    const rev = st.revision;
+    try {
+      await writeHandle(st.fileHandle, new Blob([serializeProject(st.project) as BlobPart], { type: 'application/x-schema' }));
+      // Only clean if nothing changed while writing.
+      setState({ dirty: getState().revision !== rev, savedAt: new Date().toISOString() });
+      if (getState().dirty) scheduleFileWrite();
+      void writeAutosave();
+    } catch (e) {
+      console.warn('Autosave to file failed', e);
+      setState({ fileWritable: false });
+      toast('Could not save into ' + st.fileName + ' — the project is only in the browser. Click the red status to save again.', 'error', 7000);
+    }
+  }, ms);
 }

@@ -332,6 +332,7 @@ const SHORTCUTS: [string, string][] = [
   ['C', 'Callout'],
   ['B', 'Thought bubble'],
   ['L', 'Line / arrow'],
+  ['O', 'Open ends on the selected ports'],
   ['Esc', 'Leave a tool, then clear the selection'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo (also Ctrl+Shift+Z)'],
   ['Ctrl+H', 'History'],
@@ -396,7 +397,7 @@ function PortsSection({ s }: { s: AppState }) {
           title="A line from each selected port whose far end isn't known yet (a severed end you can later drag onto a port, or turn into a reference tag)"
           onClick={() => addOpenEnds(s.selectedPorts.map((p) => ({ objId: p.objId, portId: p.portId })))}
         >
-          Add open ends
+          Add open ends (O)
         </button>
       </div>
       {blocks !== 2 && <div className="muted">Range connect: select ports on exactly two blocks.</div>}
@@ -481,6 +482,9 @@ function ShapeSection({ o }: { o: TextualObj }) {
           <StrokeEditor value={o.border} onChange={(st) => st && setStroke([o.id], st)} />
         )}
       </Group>
+      <label className="check" title="Lines that attach to the same side are spread evenly along it (two at thirds, three at quarters, …) instead of meeting at its centre">
+        <input type="checkbox" checked={!!o.stagger} onChange={(e) => (nextLabel(e.target.checked ? 'Spread lines along the sides' : 'Lines to the side centres'), patch((t) => (t.stagger = e.target.checked || undefined)))} /> Spread lines along each side
+      </label>
       <Group title="Fill">
         <FillEditor label={o.kind === 'container' ? 'Frame' : 'Colour'} value={o.fill} onChange={(f) => patch((t) => (t.fill = f))} />
         {o.kind === 'container' && <FillEditor label="Label band" value={o.headerFill} onChange={(f) => patch((t) => t.kind === 'container' && (t.headerFill = f))} />}
@@ -766,6 +770,18 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
       </div>
       <Group title="Border">
         <StrokeEditor value={o.border} onChange={(st) => st && setStroke([o.id], st)} />
+      </Group>
+      <Group title="Fill">
+        <FillEditor
+          label="Background"
+          value={o.fill === undefined ? '#ffffff' : o.fill}
+          onChange={(f) => {
+            // Every selected block gets the colour (white = the default).
+            const ids = s.selection.filter((id) => currentPage(s).objects.some((x) => x.id === id && x.kind === 'block'));
+            nextLabel('Block fill');
+            patchObjects(ids.length ? ids : [o.id], (t) => void (t.kind === 'block' && (t.fill = f && f.toLowerCase() === '#ffffff' ? undefined : f)));
+          }}
+        />
       </Group>
       <div className="sub">Rows shown on this block</div>
       {signals.length > 1 && (

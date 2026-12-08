@@ -36,7 +36,23 @@ function rowsToTsv(rows: PortDef[]) {
   return rows.map((r) => [r.name, r.signal, r.connector].join('\t')).join('\n');
 }
 
-function incrementName(name: string, by: number): string {
+/** A → B … Z → AA (keeps the case). */
+function stepLetter(ch: string, by: number): string {
+  const upper = ch === ch.toUpperCase();
+  let n = ch.toUpperCase().charCodeAt(0) - 65 + by;
+  if (n < 0) return ch;
+  let out = '';
+  for (n += 1; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(65 + ((n - 1) % 26)) + out;
+  return upper ? out : out.toLowerCase();
+}
+
+/**
+ * Next name for "Dup +1": a single letter at the end steps through the alphabet (Port A → Port B,
+ * IN 1A → IN 1B); otherwise the last number counts up (SDI 9 → SDI 10, keeping leading zeros).
+ */
+export function incrementName(name: string, by: number): string {
+  const lm = name.match(/^(.*[^A-Za-z]|)([A-Za-z])$/);
+  if (lm) return lm[1] + stepLetter(lm[2], by);
   const m = name.match(/^(.*?)(\d+)(\D*)$/);
   if (!m) return name + ' ' + (1 + by);
   const n = String(parseInt(m[2], 10) + by).padStart(m[2].length, '0');
@@ -94,6 +110,11 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
 
   const selectedRows = (col: Col) => def[col].filter((r) => sel.has(r.id));
   const close = () => setState({ modal: null });
+  // Cancel / Esc / clicking outside: ask before throwing away edits.
+  const cancel = () => {
+    if (JSON.stringify(def) !== JSON.stringify(initial) && !confirm('Discard the changes to this block? Everything entered since opening the editor will be lost.')) return;
+    close();
+  };
 
   const save = () => {
     if (!def.manufacturer.trim() && !def.model.trim()) {
@@ -279,7 +300,7 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (k === 'escape' && !typing) {
-        close();
+        cancel();
         return;
       }
       if (mod && k === 'z' && !typing) {
@@ -319,7 +340,7 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
   };
 
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
       <div className="modal block-editor" ref={rootRef} onPaste={onRootPaste}>
         <div className="modal-title">
           {target === 'library' ? 'Library block' : target === 'instance' ? `Ports of this instance${instName ? ` (${instName})` : ''}` : `Ports of every ${def.manufacturer} ${def.model} in this project`}
@@ -453,7 +474,7 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
           </div>
         </div>
         <div className="modal-buttons">
-          <button onClick={close}>Cancel</button>
+          <button onClick={cancel}>Cancel</button>
           <button className="primary" onClick={save}>
             Save
           </button>

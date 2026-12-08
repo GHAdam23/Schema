@@ -4,6 +4,7 @@ import { produce, freeze, type Draft } from 'immer';
 import type { BlockDef, Id, Project } from '../model/types';
 import { newProject } from '../model/project';
 import { syncGlue } from '../model/glue';
+import { fitOpenEnds } from '../model/openEnds';
 import { syncRacks } from '../model/rack';
 import { syncProjectFonts } from '../text/fonts';
 import { loadPrefs, type Prefs } from './prefs';
@@ -33,6 +34,10 @@ export interface AppState {
   fileHandle: FileSystemFileHandle | null;
   fileName: string;
   dirty: boolean;
+  /** Changes are written to fileHandle automatically (permission granted). */
+  fileWritable: boolean;
+  /** When the project was last written to its file (ISO), or null. */
+  savedAt: string | null;
   /** Global block library. */
   library: BlockDef[];
   prefs: Prefs;
@@ -89,6 +94,8 @@ let state: AppState = {
   fileHandle: null,
   fileName: '',
   dirty: false,
+  fileWritable: false,
+  savedAt: null,
   library: [],
   prefs,
   toasts: [],
@@ -150,6 +157,7 @@ export function updateProject(recipe: (d: Draft<Project>) => void, record: boole
     recipe(d);
     syncRacks(d as Project);
     syncGlue(d as Project);
+    fitOpenEnds(d as Project, prev);
   });
   if (next === prev) return;
   const rec = record !== false;
@@ -182,6 +190,13 @@ export function checkpoint(label = 'Edit') {
     future: [],
     futureLog: [],
   }));
+}
+
+/** Abandon everything since the last checkpoint (e.g. Escape out of a live edit). */
+export function revertToCheckpoint() {
+  const s = state;
+  if (!s.past.length) return;
+  setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), pastLog: s.pastLog.slice(0, -1) });
 }
 
 /** Drop the last checkpoint if nothing changed (e.g. a click without drag). */
@@ -244,6 +259,8 @@ export function replaceProject(project: Project, handle: FileSystemFileHandle | 
     fileHandle: handle,
     fileName,
     dirty: false,
+    fileWritable: false,
+    savedAt: null,
     revision: state.revision + 1,
   });
 }

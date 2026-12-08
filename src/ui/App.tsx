@@ -10,6 +10,7 @@ import { PrefsDialog, TitleBlockDialog, ExportPdfDialog, BackupsDialog, SignalTy
 import { isMediaFile } from '../io/importMedia';
 import { currentPage, getState, redo, setState, undo, useStore } from '../state/store';
 import {
+  addOpenEnds,
   copySelection,
   cutSelection,
   deleteSelection,
@@ -140,6 +141,7 @@ export function App() {
         if (s.tool !== 'select') setState({ tool: 'select' });
         else setState({ selection: [], selectedPorts: [] });
       }
+      else if (!mod && k === 'o' && s.selectedPorts.length) addOpenEnds(s.selectedPorts.map((x) => ({ objId: x.objId, portId: x.portId })));
       else if (!mod && k === 'v') setState({ tool: 'select' });
       else if (!mod && k === 'a') setState({ tool: 'text' });
       else if (!mod && k === 'r') setState({ tool: 'rect' });

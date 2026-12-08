@@ -3,7 +3,7 @@ import { currentPage, nextLabel, redo, setState, undo, updateProject, useStore }
 import { clearLabels, numberLines } from '../state/actions';
 import { DEFAULT_AUTO_LABEL, formatLabel } from '../model/signals';
 import { NumberField } from './controls';
-import { exportCableListCmd, exportEquipmentListCmd, importMedia, newProjectCmd, openProjectCmd, saveCmd } from '../state/fileOps';
+import { exportCableListCmd, exportEquipmentListCmd, importMedia, newProjectCmd, openProjectCmd, saveCmd, syncFileCmd } from '../state/fileOps';
 import { pickFile } from '../io/files';
 import { MEDIA_ACCEPT } from '../io/importMedia';
 import { savePrefs } from '../state/prefs';
@@ -104,8 +104,6 @@ export function Toolbar() {
   const page = useStore((s) => currentPage(s));
   const project = useStore((s) => s.project);
   const prefs = useStore((s) => s.prefs);
-  const dirty = useStore((s) => s.dirty);
-  const fileName = useStore((s) => s.fileName);
 
   const sel = new Set(selection);
   const lineIds = page.connections.filter((c) => sel.has(c.id)).map((c) => c.id);
@@ -119,10 +117,7 @@ export function Toolbar() {
   return (
     <div className="toolbar">
       <div className="tfile">
-        <div className="filename" title={fileName || 'Not saved yet'}>
-          {fileName || 'not saved'}
-          {dirty ? ' •' : ''}
-        </div>
+        <FileStatus />
         <div className="tfile-menus">
           <Menu
             label="File"
@@ -239,5 +234,29 @@ export function Toolbar() {
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Green: every change is in the file (time of the last write). Red: the project is only in the browser. */
+function FileStatus() {
+  const fileName = useStore((s) => s.fileName);
+  const handle = useStore((s) => s.fileHandle);
+  const writable = useStore((s) => s.fileWritable);
+  const dirty = useStore((s) => s.dirty);
+  const savedAt = useStore((s) => s.savedAt);
+  const synced = !!handle && writable;
+  const time = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const text = synced ? (dirty ? 'Saving…' : `Saved ${time}`) : handle ? 'Browser only — click to reconnect' : 'Browser only — click to save';
+  const title = synced
+    ? `Changes are saved into ${fileName} automatically.${savedAt ? ` Last saved ${new Date(savedAt).toLocaleString()}.` : ''}`
+    : handle
+      ? `${fileName} needs permission again to be saved into (browsers ask after a reload). Changes are kept in the browser meanwhile. Click to allow.`
+      : 'This project only exists in the browser. Click to save it to a .schema file; after that it saves automatically.';
+  return (
+    <button className={'filestatus ' + (synced ? 'ok' : 'warn')} title={title} onClick={() => void syncFileCmd()}>
+      <span className="dot" />
+      <span className="fs-name">{fileName || 'Untitled'}</span>
+      <span className="fs-state">{text}</span>
+    </button>
   );
 }
