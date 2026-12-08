@@ -97,7 +97,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - **No avoidable jogs** (round 2): moving a block snaps its ports level with the far ends of its lines (generous catch zone, wins over grid snap); a new line with a small jog straightens itself by moving an end that has no other lines; **Straighten** (toolbar) moves selected blocks — or the input ends of selected lines — so lines run straight.
 - Lines to a text box / rectangle attach to the centre of the nearest side; those side centres show as connection dots on hover (drag from a dot to start a line). Optional per shape (**Spread lines along each side**, round 6, `stagger`): when several lines meet the same side they spread evenly — 2 at ⅓ / ⅔, 3 at quarters, … — ordered by where their other ends are so they don't cross. Centre stays the default.
 - **Line hops** drawn automatically where lines cross.
-- **Fan-out**: one output may feed multiple inputs.
+- **Fan-out**: one output may feed multiple inputs — including **several lines from one port into the same shape** (round 9: e.g. an amp output's HI / LO speaker cables into one cabinet drawn as a rectangle). "Already connected" only refuses a second port-to-port line between the same two ports. A second line arriving at the same side of a rectangle / text box / ellipse / container turns on **Spread lines along each side** for it (unless it was turned off by hand). Automatic labels skip the stretch a line shares with others from the same port, and when the branches are too short for their labels the fork moves back toward the port (if the moved route stays clear of objects).
 - **Labels**: manual by default; optional auto-numbering (prefix + counter). Label sits in a gap in the line (`—DD-301—`), can be slid along the line, and stays with the line when it moves. Click a line and type to label it. Labels can be lined up with each other (align buttons with several lines selected; dragging snaps to other labels).
 - **Range connect**: select a run of ports on block A and a run on block B → connect them pairwise in order.
 - **Snakes** (bundles): manual "Bundle" command on selected lines. Allowed only when: same signal type, ≥4 lines, same two devices. Each line keeps its own short leg + full label at each end; only the trunk between breakouts becomes one heavier line.
@@ -161,6 +161,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 9 feedback (see §11): fan-out of one port into one shape
 - [x] Round 8 feedback (see §11): offer to link loose ends with matching labels by reference tags
 - [x] Round 7 feedback (see §11): project / page default text sizes (line labels, blocks, new text), 9 pt default
 - [x] Round 6 feedback (see §11): Dup +1 letters, editor cancel warning, full autosave to file + status, equal-spacing guides, O shortcut + growing open-end stubs, spread lines on shape sides, block fill
@@ -262,6 +263,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 9** (all addressed): one port forking into two lines that both feed one rectangle (was refused as "already connected"); spread on that side automatically; labels on each branch (§6 Fan-out).
 
 **Phase 3 — round 8** (all addressed): typing a label on a loose end that matches another loose end's label offers (toast) to link the two with reference tags (§6 Open ends). · fix: automatic routes around blocks broke for blocks at a fractional scale (e.g. after changing the block text size): the router's 0.01 pt grid rounding left a tiny jog at the start that was read as a bend, sending the line back through its own block. The grid now keeps exact anchor coordinates.
 

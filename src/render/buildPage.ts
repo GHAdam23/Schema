@@ -585,18 +585,29 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
 export const HOP_R = 2.5;
 
 /** Distance along the path of the automatic label position: middle of the longest horizontal run. */
-export function autoLabelDistance(pts: Pt[], curve?: Pt[]): number {
+export function autoLabelDistance(pts: Pt[], curve?: Pt[], skipStart = 0, skipEnd = 0): number {
+  const total = pathLength(pts);
+  // Leave out what's drawn on top of other lines from the same port (fan-out), if anything is left.
+  let lo = skipStart;
+  let hi = total - skipEnd;
+  if (hi - lo < 1) {
+    lo = 0;
+    hi = total;
+  }
   let best = -1;
-  let bestD = pathLength(pts) / 2;
+  let bestD = (lo + hi) / 2;
   let bestP: Pt | null = null;
   let acc = 0;
   for (let i = 1; i < pts.length; i++) {
     const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     const horiz = Math.abs(pts[i].y - pts[i - 1].y) < 1e-6;
-    if (horiz && len > best + 1e-6) {
-      best = len;
-      bestD = acc + len / 2;
-      bestP = { x: (pts[i].x + pts[i - 1].x) / 2, y: pts[i].y };
+    const a = Math.max(acc, lo);
+    const b = Math.min(acc + len, hi);
+    if (horiz && b - a > best + 1e-6) {
+      best = b - a;
+      bestD = (a + b) / 2;
+      const t = len ? (bestD - acc) / len : 0;
+      bestP = { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i].y };
     }
     acc += len;
   }
@@ -639,7 +650,7 @@ export function labelBoxes(route: ResolvedRoute): LabelBox[] {
     const [t0, t1] = route.conn.labelEndsT ?? [null, null];
     return [labelAt(route, tw, t0 === null ? off : t0 * L, hh), labelAt(route, tw, t1 === null ? L - off : t1 * L, hh)];
   }
-  const d = route.conn.labelT === null ? autoLabelDistance(route.ortho ?? route.pts, route.ortho ? route.pts : undefined) : route.conn.labelT * L;
+  const d = route.conn.labelT === null ? autoLabelDistance(route.ortho ?? route.pts, route.ortho ? route.pts : undefined, route.sharedStart, route.sharedEnd) : route.conn.labelT * L;
   return [labelAt(route, tw, d, hh)];
 }
 

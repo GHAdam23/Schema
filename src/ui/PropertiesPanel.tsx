@@ -484,7 +484,7 @@ function ShapeSection({ o }: { o: TextualObj }) {
         )}
       </Group>
       <label className="check" title="Lines that attach to the same side are spread evenly along it (two at thirds, three at quarters, …) instead of meeting at its centre">
-        <input type="checkbox" checked={!!o.stagger} onChange={(e) => (nextLabel(e.target.checked ? 'Spread lines along the sides' : 'Lines to the side centres'), patch((t) => (t.stagger = e.target.checked || undefined)))} /> Spread lines along each side
+        <input type="checkbox" checked={!!o.stagger} onChange={(e) => (nextLabel(e.target.checked ? 'Spread lines along the sides' : 'Lines to the side centres'), patch((t) => (t.stagger = e.target.checked)))} /> Spread lines along each side
       </label>
       <Group title="Fill">
         <FillEditor label={o.kind === 'container' ? 'Frame' : 'Colour'} value={o.fill} onChange={(f) => patch((t) => (t.fill = f))} />

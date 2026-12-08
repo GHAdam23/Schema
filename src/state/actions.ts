@@ -528,7 +528,7 @@ export function connectOpenEnd(tagId: Id, to: Endpoint, record = true): boolean 
   const other = c.from.objId === tagId ? c.to : c.from;
   if (sameEndpoint(other, to)) return false;
   const [a, b] = orient(s.project, pg, other, to);
-  if (pg.connections.some((x) => x.id !== c.id && ((sameEndpoint(x.from, a) && sameEndpoint(x.to, b)) || (sameEndpoint(x.from, b) && sameEndpoint(x.to, a))))) {
+  if (isDuplicate(pg, a, b, c.id)) {
     toast('Those ports are already connected.', 'warn');
     return false;
   }
@@ -541,6 +541,7 @@ export function connectOpenEnd(tagId: Id, to: Endpoint, record = true): boolean 
     cc.to = b as Draft<Endpoint>;
     cc.bends = null;
     p.objects = p.objects.filter((o) => o.id !== tagId);
+    spreadIfShared(p, [a, b]);
   }, record);
   labelLast('Connect open end: ' + desc);
   if (warnings.length) toast(warnings.join(' '), 'warn', 5000);
@@ -1683,12 +1684,33 @@ function orient(project: Project, pg: Page, from: Endpoint, to: Endpoint): [Endp
 }
 
 /** Create a connection. Returns the new id, or null if rejected. Signal mismatches only warn. */
+/**
+ * The same two ends already joined by a line. Only port-to-port lines count: lines to a shape
+ * (a device drawn as a rectangle) may share a side — e.g. two speaker cables from one amp output
+ * into one cabinet — and are spread along it.
+ */
+function isDuplicate(pg: Page, a: Endpoint, b: Endpoint, exceptId?: Id) {
+  if (!isPortEndpoint(a) || !isPortEndpoint(b)) return false;
+  return pg.connections.some((x) => x.id !== exceptId && ((sameEndpoint(x.from, a) && sameEndpoint(x.to, b)) || (sameEndpoint(x.from, b) && sameEndpoint(x.to, a))));
+}
+
+/** A second line arriving at the same point of a shape: spread the lines along that side (unless turned off). */
+function spreadIfShared(pg: Draft<Page>, ends: Endpoint[]) {
+  for (const e of ends) {
+    if (isPortEndpoint(e) || !('fx' in e)) continue;
+    const o = pg.objects.find((x) => x.id === e.objId);
+    if (!o || !['rect', 'text', 'ellipse', 'container'].includes(o.kind) || (o as { stagger?: boolean }).stagger !== undefined) continue;
+    const n = pg.connections.filter((c) => [c.from, c.to].some((x) => !isPortEndpoint(x) && 'fx' in x && x.objId === e.objId && x.fx === e.fx && x.fy === e.fy)).length;
+    if (n >= 2) (o as { stagger?: boolean }).stagger = true;
+  }
+}
+
 export function connect(from: Endpoint, to: Endpoint, opts: { record?: boolean; quiet?: boolean } = {}): Id | null {
   const s = getState();
   const pg = currentPage();
   if (from.objId === to.objId && sameEndpoint(from, to)) return null;
   const [a, b] = orient(s.project, pg, from, to);
-  if (pg.connections.some((c) => (sameEndpoint(c.from, a) && sameEndpoint(c.to, b)) || (sameEndpoint(c.from, b) && sameEndpoint(c.to, a)))) {
+  if (isDuplicate(pg, a, b)) {
     if (!opts.quiet) toast('Those ports are already connected.', 'warn');
     return null;
   }
@@ -1699,6 +1721,7 @@ export function connect(from: Endpoint, to: Endpoint, opts: { record?: boolean; 
   updateProject((d) => {
     pageDraft(d).connections.push(c);
     if (auto?.on && d.autoLabel) d.autoLabel.next++;
+    spreadIfShared(pageDraft(d), [a, b]);
   }, opts.record ?? true);
   if (warnings.length && !opts.quiet) toast(warnings.join(' '), 'warn', 5000);
   // A line drawn to a tag that already points at a port: add its partner at the far end.
