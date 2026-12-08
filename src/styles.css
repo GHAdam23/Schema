@@ -1303,3 +1303,7 @@ table.shortcuts td {
 table.shortcuts td:first-child {
   white-space: nowrap;
 }
+
+table.sizes { border-collapse: collapse; margin: 2px 0 6px; }
+table.sizes th { font-weight: 600; font-size: 11px; color: var(--muted); text-align: left; padding: 2px 8px 2px 0; }
+table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }

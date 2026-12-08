@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_SIZES } from './textSizes';
 import type { BlockDef, Page, PageSizeId, PortDef, Project } from './types';
 import type { Prefs } from '../state/prefs';
 import { newId } from './ids';
@@ -33,6 +34,7 @@ export function newProject(prefs: Prefs): Project {
     devices: {},
     blockDefs: {},
     assets,
+    textSizes: { ...DEFAULT_TEXT_SIZES },
   };
 }
 

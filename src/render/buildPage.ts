@@ -623,11 +623,13 @@ export interface LabelBox {
 export function labelBoxes(route: ResolvedRoute): LabelBox[] {
   const label = route.conn.label;
   if (!label) return [];
-  const tw = measureText(label, 'narrow', LABEL_SIZE);
+  const size = route.labelSize ?? LABEL_SIZE;
+  const tw = measureText(label, 'narrow', size);
+  const hh = labelHalfH(size);
   if (route.legs) {
     return route.legs.map(([a, b]) => {
       const p = { x: (a.x + b.x) / 2, y: a.y };
-      return { p, d: 0, gap: tw + 4, tw, horiz: true, box: { x: p.x - (tw + 4) / 2, y: p.y - 5, w: tw + 4, h: 10 } };
+      return { p, d: 0, gap: tw + 4, tw, horiz: true, box: { x: p.x - (tw + 4) / 2, y: p.y - hh, w: tw + 4, h: hh * 2 } };
     });
   }
   const L = pathLength(route.pts);
@@ -635,13 +637,18 @@ export function labelBoxes(route: ResolvedRoute): LabelBox[] {
     // One label near each end (for tracing long lines), a little way out from the anchor, unless moved.
     const off = Math.min(L / 4, 6 + (tw + 4) / 2);
     const [t0, t1] = route.conn.labelEndsT ?? [null, null];
-    return [labelAt(route, tw, t0 === null ? off : t0 * L), labelAt(route, tw, t1 === null ? L - off : t1 * L)];
+    return [labelAt(route, tw, t0 === null ? off : t0 * L, hh), labelAt(route, tw, t1 === null ? L - off : t1 * L, hh)];
   }
   const d = route.conn.labelT === null ? autoLabelDistance(route.ortho ?? route.pts, route.ortho ? route.pts : undefined) : route.conn.labelT * L;
-  return [labelAt(route, tw, d)];
+  return [labelAt(route, tw, d, hh)];
 }
 
-function labelAt(route: ResolvedRoute, tw: number, d: number): LabelBox {
+/** Half the height of a label's box (10 pt tall at the original 6.5 pt). */
+function labelHalfH(size: number) {
+  return Math.max(5, (size * 10) / 13);
+}
+
+function labelAt(route: ResolvedRoute, tw: number, d: number, hh: number): LabelBox {
   const { p, seg } = pointAt(route.pts, d);
   const a = route.pts[seg];
   const b = route.pts[seg + 1] ?? a;
@@ -650,12 +657,12 @@ function labelAt(route: ResolvedRoute, tw: number, d: number): LabelBox {
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const ux = Math.abs(b.x - a.x) / len;
     const uy = Math.abs(b.y - a.y) / len;
-    const half = Math.min(ux > 1e-6 ? (tw / 2 + 2) / ux : Infinity, uy > 1e-6 ? 5 / uy : Infinity);
-    return { p, d, gap: half * 2, tw, horiz: true, box: { x: p.x - tw / 2 - 2, y: p.y - 5, w: tw + 4, h: 10 } };
+    const half = Math.min(ux > 1e-6 ? (tw / 2 + 2) / ux : Infinity, uy > 1e-6 ? hh / uy : Infinity);
+    return { p, d, gap: half * 2, tw, horiz: true, box: { x: p.x - tw / 2 - 2, y: p.y - hh, w: tw + 4, h: hh * 2 } };
   }
   const horiz = Math.abs(a.y - b.y) < 1e-6;
   const gap = tw + 4;
-  const box = horiz ? { x: p.x - gap / 2, y: p.y - 5, w: gap, h: 10 } : { x: p.x - 5, y: p.y - gap / 2, w: 10, h: gap };
+  const box = horiz ? { x: p.x - gap / 2, y: p.y - hh, w: gap, h: hh * 2 } : { x: p.x - hh, y: p.y - gap / 2, w: hh * 2, h: gap };
   return { p, d, gap, tw, horiz, box };
 }
 
@@ -679,12 +686,12 @@ function drawnPolylines(r: ResolvedRoute): Pt[][] {
   return [r.pts];
 }
 
-function labelText(out: DLItem[], lb: LabelBox, text: string, color: string) {
-  const capH = LABEL_SIZE * capHeightEm('narrow');
+function labelText(out: DLItem[], lb: LabelBox, text: string, color: string, size: number) {
+  const capH = size * capHeightEm('narrow');
   out.push(
     lb.horiz
-      ? { t: 'text', x: lb.p.x - lb.tw / 2, y: lb.p.y + capH / 2, text, font: 'narrow', size: LABEL_SIZE, color }
-      : { t: 'text', x: lb.p.x + capH / 2, y: lb.p.y + lb.tw / 2, text, font: 'narrow', size: LABEL_SIZE, color, rot: -90 },
+      ? { t: 'text', x: lb.p.x - lb.tw / 2, y: lb.p.y + capH / 2, text, font: 'narrow', size, color }
+      : { t: 'text', x: lb.p.x + capH / 2, y: lb.p.y + lb.tw / 2, text, font: 'narrow', size, color, rot: -90 },
   );
 }
 
@@ -713,12 +720,12 @@ export function drawConnections(out: DLItem[], project: Project, page: Page, onl
         const L = Math.abs(leg[1].x - leg[0].x);
         const gaps: [number, number][] = lb ? [[L / 2 - lb.gap / 2, L / 2 + lb.gap / 2]] : [];
         out.push({ t: 'path', d: strokePath(leg, gaps, new Map()), fill: null, stroke: style });
-        if (lb) labelText(out, lb, r.conn.label, eff.color);
+        if (lb) labelText(out, lb, r.conn.label, eff.color, r.labelSize ?? LABEL_SIZE);
       });
       return;
     }
     const gaps = lbs.map((lb): [number, number] => [lb.d - lb.gap / 2, lb.d + lb.gap / 2]);
-    const texts = () => lbs.forEach((lb) => labelText(out, lb, r.conn.label, eff.color));
+    const texts = () => lbs.forEach((lb) => labelText(out, lb, r.conn.label, eff.color, r.labelSize ?? LABEL_SIZE));
     if (r.curve) {
       out.push({ t: 'path', d: curvePath(r.curve, r.pts, gaps), fill: null, stroke: style });
       if (r.trunk) for (const bar of r.trunk.bars) if (Math.abs(bar[1].y - bar[0].y) > 1e-6) out.push({ t: 'path', d: strokePath(bar, [], new Map()), fill: null, stroke: style });

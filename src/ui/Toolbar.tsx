@@ -144,7 +144,7 @@ export function Toolbar() {
             label="Settings"
             icon="gear"
             items={[
-              ['Project settings…', 'signals, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
+              ['Project settings…', 'signals, text sizes, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
               ['Title block…', '', () => setState({ modal: { kind: 'titleBlock' } })],
               null,
               ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],

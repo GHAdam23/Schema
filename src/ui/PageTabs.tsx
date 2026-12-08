@@ -1,3 +1,4 @@
+import { setState } from '../state/store';
 import { useState } from 'react';
 import { useStore } from '../state/store';
 import { addPage, deletePage, duplicatePage, movePage, renamePage, setPage, setPageSize } from '../state/actions';
@@ -84,9 +85,17 @@ export function PageTabs() {
         </select>
       </label>
       {menu && (
-        <div className="ctxmenu" style={{ left: menu.x, top: menu.y - 110 }}>
+        <div className="ctxmenu" style={{ left: menu.x, top: menu.y - 140 }}>
           <button onClick={() => setEditing(menu.id)}>Rename</button>
           <button onClick={() => duplicatePage(menu.id)}>Duplicate</button>
+          <button
+            onClick={() => {
+              setPage(menu.id);
+              setState({ modal: { kind: 'projectSettings' } });
+            }}
+          >
+            Text sizes…
+          </button>
           <button
             onClick={() => {
               const p = pages.find((x) => x.id === menu.id);
