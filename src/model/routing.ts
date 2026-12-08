@@ -221,6 +221,9 @@ export interface ResolvedRoute {
   trunk?: { bundle: Bundle; bars: [Pt, Pt][]; members: string[] };
   /** Font size of the line's label on this page (pt). */
   labelSize?: number;
+  /** Length at the start / end of `pts` drawn on top of other lines from the same port (fan-out). */
+  sharedStart?: number;
+  sharedEnd?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -581,6 +584,7 @@ export function resolvePageRoutes(project: Project, page: Page): Map<string, Res
   const routes = computePageRoutes(project, page);
   const size = textSizesFor(project, page).line;
   for (const r of routes.values()) r.labelSize = size;
+  markShared(routes);
   pageRouteCache.set(page, { project, routes });
   return routes;
 }
@@ -665,6 +669,7 @@ function computePageRoutes(project: Project, page: Page): Map<string, ResolvedRo
       });
     }
   }
+  roomForFanOutLabels(project, page, out, obstacles);
   return out;
 }
 
@@ -766,4 +771,85 @@ function resolveBundle(project: Project, page: Page, b: Bundle, out: Map<string,
     out.set(x.c.id, { conn: x.c, s: x.aIsFrom ? x.a : x.b, e: x.aIsFrom ? x.b : x.a, bends: [], raw: full, pts: full, legs });
   }
   return true;
+}
+
+/** Fan-out: how much of each line runs along another line from the same port (labels avoid it). */
+function markShared(routes: Map<string, ResolvedRoute>) {
+  const rs = [...routes.values()].filter((r) => !r.trunk && !r.legs && !r.curve && r.pts.length >= 2);
+  const groups = new Map<string, { r: ResolvedRoute; pts: Pt[]; atStart: boolean }[]>();
+  for (const r of rs)
+    for (const [e, atStart] of [
+      [r.conn.from, true],
+      [r.conn.to, false],
+    ] as const) {
+      if (!isPortEndpoint(e)) continue;
+      const k = e.objId + '/' + e.portId;
+      const pts = atStart ? r.pts : [...r.pts].reverse();
+      (groups.get(k) ?? groups.set(k, []).get(k)!).push({ r, pts, atStart });
+    }
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    for (const a of g) {
+      let best = 0;
+      for (const b of g) if (b !== a) best = Math.max(best, commonPrefix(a.pts, b.pts));
+      if (a.atStart) a.r.sharedStart = Math.max(a.r.sharedStart ?? 0, best);
+      else a.r.sharedEnd = Math.max(a.r.sharedEnd ?? 0, best);
+    }
+  }
+}
+
+/** Length two polylines starting at the same point run together. */
+function commonPrefix(a: Pt[], b: Pt[]): number {
+  const eq = (p: Pt, q: Pt) => Math.abs(p.x - q.x) < 0.01 && Math.abs(p.y - q.y) < 0.01;
+  if (!eq(a[0], b[0])) return 0;
+  let L = 0;
+  for (let i = 1; i < a.length && i < b.length; i++) {
+    const da = { x: Math.sign(Math.round((a[i].x - a[i - 1].x) * 100)), y: Math.sign(Math.round((a[i].y - a[i - 1].y) * 100)) };
+    const db = { x: Math.sign(Math.round((b[i].x - b[i - 1].x) * 100)), y: Math.sign(Math.round((b[i].y - b[i - 1].y) * 100)) };
+    if (da.x !== db.x || da.y !== db.y) break;
+    const la = Math.hypot(a[i].x - a[i - 1].x, a[i].y - a[i - 1].y);
+    const lb = Math.hypot(b[i].x - b[i - 1].x, b[i].y - b[i - 1].y);
+    L += Math.min(la, lb);
+    if (!eq(a[i], b[i])) break;
+  }
+  return L;
+}
+
+/**
+ * Fan-out (several automatic lines from one port, each with one bend): when a branch is too short
+ * for its label, the shared bend moves back toward the port, so the lines fork near it and every
+ * label sits on its own branch. Kept where it is if the moved route would cross something.
+ */
+function roomForFanOutLabels(project: Project, page: Page, out: Map<string, ResolvedRoute>, obstacles: Rect[]) {
+  const size = textSizesFor(project, page).line;
+  const units = new Map<string, ResolvedRoute[]>();
+  for (const r of out.values()) {
+    if (r.trunk || r.legs || r.curve || r.conn.bends || r.bends.length !== 1 || !isPortEndpoint(r.conn.from) || axisOf(r.s) !== 'h' || axisOf(r.e) !== 'h') continue;
+    const k = JSON.stringify(r.conn.from);
+    (units.get(k) ?? units.set(k, []).get(k)!).push(r);
+  }
+  for (const rs of units.values()) {
+    if (rs.length < 2 || !rs.some((r) => r.conn.label)) continue;
+    const dir = rs[0].s.dx;
+    const v0 = rs[0].bends[0];
+    if (rs.some((r) => Math.abs(r.bends[0] - v0) > 0.01 || r.s.dx !== dir || (r.e.x - r.s.x) * dir <= 0)) continue;
+    let v = v0;
+    for (const r of rs) if (r.conn.label) {
+      const need = labelGapWidth(r.conn.label, size) + 16;
+      v = dir > 0 ? Math.min(v, r.e.x - need) : Math.max(v, r.e.x + need);
+    }
+    const sx = rs[0].s.x + dir * 6;
+    v = dir > 0 ? Math.max(v, sx) : Math.min(v, sx);
+    if (Math.abs(v - v0) < 0.01) continue;
+    const moved = rs.map((r) => {
+      const raw = rawPoints(r.s, r.e, [v]);
+      return { ...r, bends: [v], raw, pts: simplify(raw) } as ResolvedRoute;
+    });
+    const encloses = (o: Rect, p: Pt) => p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h;
+    const blocked = moved.some((r) => {
+      const obs = obstacles.filter((o) => !encloses(o, r.s) && !encloses(o, r.e));
+      return r.pts.some((p, i) => i > 0 && obs.some((o) => segCrosses(r.pts[i - 1], p, o)));
+    });
+    if (!blocked) for (const r of moved) out.set(r.conn.id, r);
+  }
 }
