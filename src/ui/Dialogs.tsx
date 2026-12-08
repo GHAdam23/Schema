@@ -95,10 +95,7 @@ export function PrefsDialog() {
           <input type="number" min={1} max={72} value={p.gridSize} onChange={(e) => set('gridSize', Math.max(1, Number(e.target.value) || 9))} />
         </label>
         <div className="sub">Saving</div>
-        <label>
-          <input type="checkbox" checked={p.autosaveToFile} onChange={(e) => set('autosaveToFile', e.target.checked)} /> Also autosave into the open
-          .schema file
-        </label>
+        <div className="muted" style={{ fontSize: 12 }}>Changes are saved into the open .schema file automatically (a moment after each change), and kept in the browser as well.</div>
         <label>
           Backups to keep <input type="number" min={1} max={200} value={p.backupsToKeep} onChange={(e) => set('backupsToKeep', Math.max(1, Number(e.target.value) || 20))} />
         </label>

@@ -13,8 +13,6 @@ export interface Prefs {
   showGrid: boolean;
   smartGuides: boolean;
   signalTypes: string[];
-  /** Also write autosaves to the open .schema file (when it was opened/saved via the file picker). */
-  autosaveToFile: boolean;
   backupsToKeep: number;
   /** What a line dragged from a port and let go on empty space ends in: a reference tag or an open end. */
   looseEnd: 'tag' | 'open';
@@ -34,7 +32,6 @@ export const DEFAULT_PREFS: Prefs = {
   showGrid: true,
   smartGuides: true,
   signalTypes: DEFAULT_SIGNAL_TYPES,
-  autosaveToFile: false,
   backupsToKeep: 20,
   looseEnd: 'tag',
 };

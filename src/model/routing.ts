@@ -36,7 +36,9 @@ export function resolveEndpoint(project: Project, page: Page, e: Endpoint): Anch
     return { x: a.x, y: a.y, dx: a.dir[0], dy: a.dir[1] };
   }
   const b = localBox(project, obj);
-  const p = fromLocal(project, obj, { x: b.x + e.fx * b.w, y: b.y + e.fy * b.h });
+  // Lines spread along the side (shape option): this line's own place on it.
+  const sp = 'stagger' in obj && obj.stagger ? staggered(project, page).get(e) : undefined;
+  const p = fromLocal(project, obj, { x: b.x + (sp?.fx ?? e.fx) * b.w, y: b.y + (sp?.fy ?? e.fy) * b.h });
   // Outward direction: nearest side, rotated with the shape and snapped to the nearest axis.
   const d = [
     { d: e.fx, dx: -1, dy: 0 },
@@ -47,6 +49,63 @@ export function resolveEndpoint(project: Project, page: Page, e: Endpoint): Anch
   const n = rotatePt({ x: d.dx, y: d.dy }, { x: 0, y: 0 }, rotOf(obj));
   const horiz = Math.abs(n.x) >= Math.abs(n.y);
   return { x: p.x, y: p.y, dx: horiz ? Math.sign(n.x) : 0, dy: horiz ? 0 : Math.sign(n.y) };
+}
+
+/** Which side centre an endpoint sits on (L / R / T / B), or null. */
+function sideOf(e: { fx: number; fy: number }): 'L' | 'R' | 'T' | 'B' | null {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+  if (near(e.fy, 0.5) && near(e.fx, 0)) return 'L';
+  if (near(e.fy, 0.5) && near(e.fx, 1)) return 'R';
+  if (near(e.fx, 0.5) && near(e.fy, 0)) return 'T';
+  if (near(e.fx, 0.5) && near(e.fy, 1)) return 'B';
+  return null;
+}
+
+const staggerCache = new WeakMap<Page, { project: Project; map: Map<Endpoint, { fx: number; fy: number }> }>();
+
+/**
+ * Shapes with `stagger`: the lines on each side centre spread evenly along that side, ordered by
+ * where their other ends are (so they don't cross). Keyed by the endpoint objects of the page.
+ */
+function staggered(project: Project, page: Page) {
+  const hit = staggerCache.get(page);
+  if (hit && hit.project === project) return hit.map;
+  const map = new Map<Endpoint, { fx: number; fy: number }>();
+  const groups = new Map<string, { e: Endpoint & { fx: number; fy: number }; key: number }[]>();
+  const ids = new Set(page.objects.filter((o) => 'stagger' in o && o.stagger).map((o) => o.id));
+  const along = (other: Endpoint, vertical: boolean) => {
+    const o = page.objects.find((x) => x.id === other.objId);
+    if (!o) return 0;
+    if (isPortEndpoint(other) && o.kind === 'block') {
+      const a = portAnchor(project, o as BlockObj, other.portId);
+      if (a) return vertical ? a.y : a.x;
+    }
+    const b = localBox(project, o);
+    return vertical ? b.y + b.h / 2 : b.x + b.w / 2;
+  };
+  if (ids.size)
+    for (const c of page.connections)
+      for (const [e, other] of [
+        [c.from, c.to],
+        [c.to, c.from],
+      ] as const) {
+        if (!ids.has(e.objId) || isPortEndpoint(e)) continue;
+        const side = sideOf(e);
+        if (!side) continue;
+        const k = e.objId + side;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k)!.push({ e, key: along(other, side === 'L' || side === 'R') });
+      }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.key - b.key);
+    list.forEach(({ e }, i) => {
+      const f = (i + 1) / (list.length + 1);
+      map.set(e, sideOf(e) === 'L' || sideOf(e) === 'R' ? { fx: e.fx, fy: f } : { fx: f, fy: e.fy });
+    });
+  }
+  staggerCache.set(page, { project, map });
+  return map;
 }
 
 export function axisOf(a: Anchor): Axis {

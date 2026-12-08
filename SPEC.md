@@ -50,7 +50,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 ### Editor (subwindow showing a live preview of the final block)
 - Spreadsheet-style grid per column: add, delete, move/swap, copy/cut/paste rows; multi-select; undo/redo.
 - Paste rows directly from Excel / tab-separated text.
-- **Pattern fill**: e.g. `SDI IN {n}`, n = 1–10, with signal + connector → generates rows. Also "duplicate and increment" on selected rows.
+- **Pattern fill**: e.g. `SDI IN {n}`, n = 1–10, with signal + connector → generates rows. Also "duplicate and increment" on selected rows (**Dup +1**: a trailing number counts up, a trailing single letter steps A → B → … Z → AA; round 6).
+- **Cancel** (button, Escape or clicking outside) asks before throwing away changes (round 6).
 - Library browser: search/filter by manufacturer, model, signal type. Multi-select (Ctrl/Shift-click, Select all); export writes only the highlighted blocks (one block → file named after it). Import merges whatever the file contains.
 
 ### Signal types
@@ -78,13 +79,14 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 - PowerPoint-like interaction: select, multi-select, marquee, move, resize, align/distribute, grid + snap, smart guides, copy/paste, z-order, zoom/pan.
 - Objects:
-  - **Blocks** — scalable, **not rotatable**. Per-block border color/thickness/style.
+  - **Blocks** — scalable, **not rotatable**. Per-block border color/thickness/style and background fill (white by default, any colour or none; round 6).
   - Text boxes, rectangles (rectangles can hold text — double-click to type; text always shrinks to stay inside its box, optional word-wrap), circles/ellipses, containers (labeled grouping frames), callouts — all rotatable.
   - Imported images (JPG/PNG) and single-page PDFs — rotatable. PDFs stay embedded as the original and export as true vector (pdf-lib embedPage). SVG import also accepted.
   - **Reference tags** (see §7).
   - **Racks** and **rack units** (rack elevations, Phase 3 — see §10).
 - Blocks are placed by dragging from the library panel (several highlighted blocks drag together) or double-clicking an entry. (The quick-insert search was removed in Phase 3 round 1.)
 - Style properties for lines, blocks, shapes, text: border thickness, solid/dashed, color.
+- **Smart guides** while moving: edges / centres / port rows of other objects (red dashed), and **equal spacing** (round 6, magenta gap markers): an object snaps to sit centred between its nearest neighbours in the row / column, or at the same gap from a neighbour as that neighbour's gap to the next one. Only objects overlapping across the axis count; the closer of alignment and spacing wins (both shown when they coincide).
 
 ## 6. Connections (lines)
 
@@ -92,7 +94,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Routing: right-angle (default) or curved, selectable per line. New lines get an automatic right-angle path that **goes around blocks, rectangles and text boxes** (feedback rounds 1–2; future shapes too); **the user can drag segments/bends to reroute**, after which the line keeps the manual route.
 - Jumpers: a line may run from a device back to another port on the same device.
 - **No avoidable jogs** (round 2): moving a block snaps its ports level with the far ends of its lines (generous catch zone, wins over grid snap); a new line with a small jog straightens itself by moving an end that has no other lines; **Straighten** (toolbar) moves selected blocks — or the input ends of selected lines — so lines run straight.
-- Lines to a text box / rectangle attach to the centre of the nearest side; those side centres show as connection dots on hover (drag from a dot to start a line).
+- Lines to a text box / rectangle attach to the centre of the nearest side; those side centres show as connection dots on hover (drag from a dot to start a line). Optional per shape (**Spread lines along each side**, round 6, `stagger`): when several lines meet the same side they spread evenly — 2 at ⅓ / ⅔, 3 at quarters, … — ordered by where their other ends are so they don't cross. Centre stays the default.
 - **Line hops** drawn automatically where lines cross.
 - **Fan-out**: one output may feed multiple inputs.
 - **Labels**: manual by default; optional auto-numbering (prefix + counter). Label sits in a gap in the line (`—DD-301—`), can be slid along the line, and stays with the line when it moves. Click a line and type to label it. Labels can be lined up with each other (align buttons with several lines selected; dragging snaps to other labels).
@@ -101,7 +103,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ### Open ends (Phase 3 round 4)
 - For mapping existing systems: a line from a port whose far end **isn't known yet**. It ends in a bold **severed mark** (`—— //`, red by default, colour in its properties) — printed in the PDF too — and is listed in the cable list with To = "(unknown)" (each open end its own cable).
-- Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply).
+- Toolbar **Loose end: Tag / Open end** toggle (an app preference, it stays as set): what a line dragged from a port and let go on empty space ends in. With Open end, dragging several selected ports gives each one an open end. **Add open ends** in the selected-ports properties does the same in one step (stubs 54 pt straight out, level with the ports; auto-labels apply); shortcut **O** with ports selected (round 6). Labelling a line to an open end **lengthens the stub as you type** so the label fits (only ever longer; straight, level stubs; undo restores both; round 6).
 - Found where it goes: **drag the severed end onto a port** (or a shape / reference tag) — the line keeps its id, label and style and reroutes; or **Make reference tag…** (open-end or line properties) turns it into an off-page tag and opens the device/port picker (Cancel = back to an open end).
 - **Double-click** an open end = Make reference tag (4c). Deleting the line deletes its open end; open ends go with their block like tags. **Deleting a block or shape** with lines (round 5): the lines stay and get an open end where the object's port / side was (labels and routes kept; a snake they were in is dissolved; Cut still removes them, so cut-and-paste doesn't leave open ends behind). **Deleting a reference tag** whose line stays turns it into an open end instead of removing the line (its partner too — whichever of the two was made by hand — becoming an open end if it has a line, 4d); so does a tag whose device is deleted elsewhere (4c). Model: a `TagObj` with `open: true` and no target (lines can't start from it; dragging it moves it).
 
@@ -158,6 +160,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 6 feedback (see §11): Dup +1 letters, editor cancel warning, full autosave to file + status, equal-spacing guides, O shortcut + growing open-end stubs, spread lines on shape sides, block fill
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
 
 ## 10. Implementation notes (decisions made while building)
@@ -177,8 +180,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - `.schema` = zip with `project.json` + `assets/<id>` (logo images). Plain JSON is also accepted on open.
 - Library CSV/XLSX: one row per port — `Manufacturer, Model, Column (IN/OUT), Port, Signal, Connector, Rack Units, Rack Width, Depth (in), Width (in), Height (in)` (columns are found by header name; old `Direction` / `Default Name` columns are accepted / ignored on import). Blocks with no ports are one row with empty port fields. Import merges by manufacturer+model (replaces existing).
 - Library and preferences are stored in the browser (IndexedDB / localStorage); preferences export/import as JSON.
-- Autosave: the open project is written to IndexedDB 1.5 s after each change and restored on reload. Rolling backups: a snapshot every 5 minutes while editing and on every save; last 20 kept (pref). Optional pref: also autosave into the open `.schema` file.
-- "Modified" date updates on explicit save.
+- Autosave: the open project is written to IndexedDB 1.5 s after each change and restored on reload. Rolling backups: a snapshot every 5 minutes while editing and on every save; last 20 kept (pref). **Saving into the file is automatic** (round 6; replaced the optional pref): once the project has a file (Save / Save as / Open) and write permission, every change is written into the `.schema` file 2 s later. A status above File / Export / Settings shows it: **green** "file name · Saved HH:MM" (or "Saving…"), **red** "Browser only" when the project has no file yet (click = Save as) or the browser needs permission again — browsers ask once more after a reload / reopening the tab (click = allow; changes are kept in the browser meanwhile and written as soon as it's allowed). A failed write turns it red with a message.
+- "Modified" date updates on explicit save (Ctrl+S), not on each automatic write.
 
 ### Canvas interaction
 - Blocks move by dragging the header, footer or centre (the area next to the divider); the outer ~45% of each port row (plus a few points outside the edge) starts a line. Click a port row to select it, Shift-click to extend a run, Ctrl-click to toggle; Range connect (selected-ports properties; side with more OUTs becomes the source; pairs in display order; warns if counts differ).
@@ -256,6 +259,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 6** (all addressed): Dup +1 steps a trailing letter (Port A → B) · block editor Cancel warns before losing changes · full autosave into the file with a green / red saved status and time above File / Export / Settings (§10 Files) · equal-spacing guides (§5) · **O** adds open ends to selected ports; an open end's stub grows as its label is typed (§6) · option to spread several lines along one side of a rectangle / text box (§6) · block background fill (§5).
 
 **Phase 3 — round 5** (all addressed): deleting a block or shape keeps its lines, each ending in an open end (§6) · Find across all pages for devices (name / manufacturer / model) and cable / snake labels, Ctrl+F (§6 Find).
 

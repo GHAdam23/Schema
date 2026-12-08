@@ -500,7 +500,7 @@ function drawBlock(out: DLItem[], project: Project, o: BlockObj) {
   const W = L.w * s;
   const H = L.h * s;
   const thin: DLStroke = { color: o.border.color, width: 0.5 * Math.min(1, s), dash: [] };
-  out.push({ t: 'rect', x: o.x, y: o.y, w: W, h: H, fill: '#ffffff', stroke: null });
+  if (o.fill !== null) out.push({ t: 'rect', x: o.x, y: o.y, w: W, h: H, fill: o.fill ?? '#ffffff', stroke: null });
 
   const half = W / 2;
   const text = (t: string, x: number, y: number, size: number) => out.push({ t: 'text', x, y, text: t, font: 'narrow', size, color: '#000000' });

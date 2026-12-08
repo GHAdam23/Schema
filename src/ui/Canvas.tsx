@@ -20,7 +20,7 @@ import {
 } from '../model/routing';
 import { buildPage, calloutTip, withLabelT, fitTextBox, labelBox, labelBoxes, labelTAt, naturalTextSize, TEXT_PAD, textBoxOf } from '../render/buildPage';
 import { SvgItems } from '../render/SvgRender';
-import { checkpoint, currentPage, labelLast, nextLabel, dropCheckpointIfUnchanged, getState, setState, updateProject, useStore } from '../state/store';
+import { checkpoint, currentPage, labelLast, revertToCheckpoint, nextLabel, dropCheckpointIfUnchanged, getState, setState, updateProject, useStore } from '../state/store';
 import {
   addCallout,
   addContainer,
@@ -109,6 +109,61 @@ interface Guide {
   y1: number;
   x2: number;
   y2: number;
+  /** An equal-spacing marker (a gap between two objects) rather than an alignment line. */
+  gap?: boolean;
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/**
+ * Equal spacing along one axis: where the moving box (lo..hi along the axis) would sit centred
+ * between its nearest neighbours, or the same gap from a neighbour as that neighbour's own gap to
+ * the next one along. Only objects overlapping the moving box across the axis count.
+ * Returns the best shift (≤ tol) and the gap markers to draw.
+ */
+function spacingSnap(others: Box[], mv: Box, horiz: boolean, tol: number): { d: number; v: number; guides: Guide[] } | null {
+  const lo = (b: Box) => (horiz ? b.x : b.y);
+  const len = (b: Box) => (horiz ? b.w : b.h);
+  const hi = (b: Box) => lo(b) + len(b);
+  const cLo = (b: Box) => (horiz ? b.y : b.x);
+  const cHi = (b: Box) => cLo(b) + (horiz ? b.h : b.w);
+  const overlaps = (a: Box, b: Box) => cLo(a) < cHi(b) && cHi(a) > cLo(b);
+  const row = others.filter((b) => overlaps(b, mv));
+  const mid = lo(mv) + len(mv) / 2;
+  const before = row.filter((b) => hi(b) <= mid && lo(b) + len(b) / 2 < mid).sort((a, b) => hi(b) - hi(a));
+  const after = row.filter((b) => lo(b) >= mid && lo(b) + len(b) / 2 > mid).sort((a, b) => lo(a) - lo(b));
+  const A = before[0];
+  const B = after[0];
+  const cands: { pos: number; pairs: [Box, Box][] }[] = [];
+  const nextBefore = (b: Box) => others.filter((x) => x !== b && overlaps(x, b) && hi(x) <= lo(b)).sort((p, q) => hi(q) - hi(p))[0];
+  const nextAfter = (b: Box) => others.filter((x) => x !== b && overlaps(x, b) && lo(x) >= hi(b)).sort((p, q) => lo(p) - lo(q))[0];
+  if (A && B && lo(B) - hi(A) > len(mv)) cands.push({ pos: (hi(A) + lo(B) - len(mv)) / 2, pairs: [] });
+  if (A) {
+    const A2 = nextBefore(A);
+    if (A2) cands.push({ pos: hi(A) + (lo(A) - hi(A2)), pairs: [[A2, A]] });
+  }
+  if (B) {
+    const B2 = nextAfter(B);
+    if (B2) cands.push({ pos: lo(B) - (lo(B2) - hi(B)) - len(mv), pairs: [[B, B2]] });
+  }
+  let best: { d: number; v: number; pos: number; pairs: [Box, Box][] } | null = null;
+  for (const c of cands) {
+    const d = Math.abs(c.pos - lo(mv));
+    if (d < tol && (!best || d < best.d)) best = { d, v: c.pos - lo(mv), ...c };
+  }
+  if (!best) return null;
+  const placed: Box = horiz ? { ...mv, x: best.pos } : { ...mv, y: best.pos };
+  const gap = (a: Box, b: Box): Guide => {
+    const c = (Math.max(cLo(a), cLo(b)) + Math.min(cHi(a), cHi(b))) / 2;
+    return horiz ? { x1: hi(a), y1: c, x2: lo(b), y2: c, gap: true } : { x1: c, y1: hi(a), x2: c, y2: lo(b), gap: true };
+  };
+  const pairs = [...best.pairs];
+  if (A) pairs.push([A, placed]);
+  if (B) pairs.push([placed, B]);
+  // Only mark gaps that match the snapped one.
+  const size = (p: [Box, Box]) => lo(p[1]) - hi(p[0]);
+  const ref = best.pairs.length ? size(best.pairs[0]) : size(pairs[0]);
+  return { d: best.d, v: best.v, guides: pairs.filter((p) => Math.abs(size(p) - ref) < 0.5).map((p) => gap(p[0], p[1])) };
 }
 
 const DRAG_THRESHOLD = 3;
@@ -1223,9 +1278,14 @@ export function Canvas() {
             />
           )}
           {lineSnap && <circle cx={lineSnap.x} cy={lineSnap.y} r={4 / z} fill="none" stroke="#16a34a" strokeWidth={1.5 / z} pointerEvents="none" />}
-          {guides.map((g, i) => (
-            <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#e11d48" strokeWidth={0.75 / z} strokeDasharray={`${3 / z} ${2 / z}`} pointerEvents="none" />
-          ))}
+          {guides.map((g, i) => {
+            if (!g.gap) return <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#e11d48" strokeWidth={0.75 / z} strokeDasharray={`${3 / z} ${2 / z}`} pointerEvents="none" />;
+            // Equal-spacing marker: the gap with end ticks.
+            const t = 4 / z;
+            const h = g.y1 === g.y2;
+            const tick = (x: number, y: number) => (h ? `M${x} ${y - t}V${y + t}` : `M${x - t} ${y}H${x + t}`);
+            return <path key={i} d={`M${g.x1} ${g.y1}L${g.x2} ${g.y2}${tick(g.x1, g.y1)}${tick(g.x2, g.y2)}`} stroke="#c026d3" strokeWidth={1 / z} fill="none" pointerEvents="none" />;
+          })}
         </g>
       </svg>
       {previewWarn.length > 0 && <div className="canvas-hint warn">{previewWarn.join(' ')}</div>}
@@ -1374,7 +1434,17 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
       const d = Math.abs(mx + dx - ox);
       if (d < best.d) best = { d, v: ox - mx, at: ox };
     }
-    if (best.d < tol) {
+    // Equal spacing competes with edge/centre alignment: the closer one wins.
+    const spaceBoxes = others.filter(({ o }) => o.kind !== 'line' && o.kind !== 'rackunit').map(({ b }) => b);
+    const mvBox = { x: bx + dx, y: by + dy, w: bx2 - bx, h: by2 - by };
+    const spX = spacingSnap(spaceBoxes, mvBox, true, tol);
+    if (spX && spX.d <= best.d + 0.01) {
+      sdx = spX.v + dx;
+      snappedX = true;
+      guides.push(...spX.guides);
+      // Aligned as well: show that too.
+      if (best.d < tol && Math.abs(best.v - sdx) < 0.01) guides.push({ x1: best.at, y1: 0, x2: best.at, y2: 2000 });
+    } else if (best.d < tol) {
       sdx = best.v;
       snappedX = true;
       guides.push({ x1: best.at, y1: 0, x2: best.at, y2: 2000 });
@@ -1391,7 +1461,14 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
         const d = Math.abs(my + dy - oy);
         if (d < best.d) best = { d, v: oy - my, at: oy };
       }
-      if (best.d < tol) {
+      const spY = spacingSnap(spaceBoxes, mvBox, false, tol);
+      if (spY && spY.d <= best.d + 0.01) {
+        sdy = spY.v + dy;
+        snappedY = true;
+        guides.push(...spY.guides);
+        // Aligned as well: show that too.
+        if (best.d < tol && Math.abs(best.v - sdy) < 0.01) guides.push({ x1: 0, y1: best.at, x2: 3000, y2: best.at });
+      } else if (best.d < tol) {
         sdy = best.v;
         snappedY = true;
         guides.push({ x1: 0, y1: best.at, x2: 3000, y2: best.at });
@@ -1889,14 +1966,19 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     const el = ref.current;
     if (!el) return;
     el.focus();
-    if (editing.typed !== undefined) el.setSelectionRange(el.value.length, el.value.length);
-    else el.select();
+    if (editing.typed !== undefined) {
+      el.setSelectionRange(el.value.length, el.value.length);
+      live?.(el.value);
+    } else el.select();
   }, []);
   let rect = { x: 0, y: 0, w: 120, h: 20 };
   let initial = '';
   let fontSize = 9;
   let rotate: { deg: number; origin: string } | null = null;
   let commit: (v: string) => void = () => {};
+  // Live update while typing (line to an open end: the stub grows to fit the label as it's typed).
+  let live: ((v: string) => void) | null = null;
+  const liveStarted = useRef(false);
   const tr = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x * view.z + view.px, y: r.y * view.z + view.py, w: r.w * view.z, h: r.h * view.z });
 
   if (editing.kind === 'text') {
@@ -1953,7 +2035,23 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     rect = tr({ x: at.x - 40, y: at.y - 7, w: 80, h: 14 });
     initial = editing.typed ?? c.label;
     fontSize = Math.max(11, 7 * view.z);
+    const toOpen = !r.trunk && [c.from, c.to].some((e) => (pg.objects.find((o) => o.id === e.objId) as { open?: boolean } | undefined)?.open);
+    if (toOpen)
+      live = (v) => {
+        if (!liveStarted.current) {
+          nextLabel('Label line');
+          checkpoint();
+          liveStarted.current = true;
+        }
+        patchConnections([c.id], (cc) => void (cc.label = v.trim()), false);
+      };
     commit = (v) => {
+      if (liveStarted.current) {
+        patchConnections([c.id], (cc) => void (cc.label = v.trim()), false);
+        labelLast(v.trim() ? `Label line "${v.trim()}"` : 'Clear line label');
+        dropCheckpointIfUnchanged();
+        return;
+      }
       if (r.trunk) {
         nextLabel(v.trim() ? `Label snake "${v.trim()}"` : 'Clear snake label');
         patchBundles([c.id], (b) => void (b.label = v.trim()));
@@ -1966,6 +2064,8 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
 
   const finish = (save: boolean) => {
     if (save && ref.current) commit(ref.current.value);
+    else if (liveStarted.current) revertToCheckpoint();
+    liveStarted.current = false;
     onDone();
   };
 
@@ -2001,6 +2101,7 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
       style={{ ...style, textAlign: 'center' }}
       defaultValue={initial}
       placeholder={editing.kind === 'label' ? 'Label' : 'Device name'}
+      onInput={live ? (e) => live!((e.target as HTMLInputElement).value) : undefined}
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
         e.stopPropagation();
