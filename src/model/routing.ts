@@ -98,11 +98,25 @@ function staggered(project: Project, page: Page) {
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k)!.push({ e, key: along(other, side === 'L' || side === 'R') });
       }
+  const labelSize = textSizesFor(project, page).line;
   for (const list of groups.values()) {
     if (list.length < 2) continue;
     list.sort((a, b) => a.key - b.key);
+    const n = list.length;
+    const e0 = list[0].e;
+    const vertical = sideOf(e0) === 'L' || sideOf(e0) === 'R';
+    const o = page.objects.find((x) => x.id === e0.objId);
+    const box = o ? localBox(project, o) : null;
+    const len = box ? (vertical ? box.h : box.w) : 0;
+    // Readable spacing: lines (and their labels) at least ~2.2 label heights apart, more than an
+    // even split when the side is short — but the outer lines stay 20% in from the corners, so the
+    // lines don't look like they're running along the shape's edge.
+    const even = 1 / (n + 1);
+    const want = len > 0 ? (labelSize * 2.2) / len : even;
+    const maxGap = Math.max(0.6 / (n - 1), even);
+    const gap = Math.min(Math.max(even, want), maxGap);
     list.forEach(({ e }, i) => {
-      const f = (i + 1) / (list.length + 1);
+      const f = 0.5 + (i - (n - 1) / 2) * gap;
       map.set(e, sideOf(e) === 'L' || sideOf(e) === 'R' ? { fx: e.fx, fy: f } : { fx: f, fy: e.fy });
     });
   }

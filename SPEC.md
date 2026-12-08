@@ -95,7 +95,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Routing: right-angle (default) or curved, selectable per line. New lines get an automatic right-angle path that **goes around blocks, rectangles and text boxes** (feedback rounds 1–2; future shapes too); **the user can drag segments/bends to reroute**, after which the line keeps the manual route.
 - Jumpers: a line may run from a device back to another port on the same device.
 - **No avoidable jogs** (round 2): moving a block snaps its ports level with the far ends of its lines (generous catch zone, wins over grid snap); a new line with a small jog straightens itself by moving an end that has no other lines; **Straighten** (toolbar) moves selected blocks — or the input ends of selected lines — so lines run straight.
-- Lines to a text box / rectangle attach to the centre of the nearest side; those side centres show as connection dots on hover (drag from a dot to start a line). Optional per shape (**Spread lines along each side**, round 6, `stagger`): when several lines meet the same side they spread evenly — 2 at ⅓ / ⅔, 3 at quarters, … — ordered by where their other ends are so they don't cross. Centre stays the default.
+- Lines to a text box / rectangle attach to the centre of the nearest side; those side centres show as connection dots on hover (drag from a dot to start a line). Optional per shape (**Spread lines along each side**, round 6, `stagger`): when several lines meet the same side they spread out — evenly (2 at ⅓ / ⅔, 3 at quarters, …) on a long side; on a short side wider apart for readability (neighbours ≥ 2.2 × the line-label size apart where possible), but the outer lines stay ≥ 20% in from the corners (round 10) — ordered by where their other ends are so they don't cross. Centre stays the default.
 - **Line hops** drawn automatically where lines cross.
 - **Fan-out**: one output may feed multiple inputs — including **several lines from one port into the same shape** (round 9: e.g. an amp output's HI / LO speaker cables into one cabinet drawn as a rectangle). "Already connected" only refuses a second port-to-port line between the same two ports. A second line arriving at the same side of a rectangle / text box / ellipse / container turns on **Spread lines along each side** for it (unless it was turned off by hand). Automatic labels skip the stretch a line shares with others from the same port, and when the branches are too short for their labels the fork moves back toward the port (if the moved route stays clear of objects).
 - **Labels**: manual by default; optional auto-numbering (prefix + counter). Label sits in a gap in the line (`—DD-301—`), can be slid along the line, and stays with the line when it moves. Click a line and type to label it. Labels can be lined up with each other (align buttons with several lines selected; dragging snaps to other labels).
@@ -161,6 +161,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 10 feedback (see §11): readable spacing of spread lines on short sides
 - [x] Round 9 feedback (see §11): fan-out of one port into one shape
 - [x] Round 8 feedback (see §11): offer to link loose ends with matching labels by reference tags
 - [x] Round 7 feedback (see §11): project / page default text sizes (line labels, blocks, new text), 9 pt default
@@ -263,6 +264,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 10** (all addressed): lines spread along a short side of a shape sit further apart (readable labels) but not near its corners (§6).
 
 **Phase 3 — round 9** (all addressed): one port forking into two lines that both feed one rectangle (was refused as "already connected"); spread on that side automatically; labels on each branch (§6 Fan-out).
 
