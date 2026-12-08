@@ -1,3 +1,4 @@
+import { baseBlockScale } from '../model/textSizes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockObj, Connection, Endpoint, Id, LineGlue, Page, PageObject, Project, RackAccessory, RackUnitObj, TagObj, TextualObj } from '../model/types';
 import type { Tool } from '../state/store';
@@ -1004,7 +1005,8 @@ export function Canvas() {
       let scale = Math.min(4, Math.max(0.3, o.scale * f));
       if (!altKey) {
         const near = currentPage().objects.filter((x): x is BlockObj => x.kind === 'block' && x.id !== o.id).map((x) => x.scale).find((v) => Math.abs(v - scale) < 0.03);
-        scale = near ?? Math.round(scale * 20) / 20;
+        const unit = baseBlockScale(getState().project, currentPage());
+        scale = near ?? (Math.round((scale / unit) * 20) / 20) * unit;
       } else scale = Math.round(scale * 100) / 100;
       const nw = (b.w / o.scale) * scale;
       const nh = (b.h / o.scale) * scale;
@@ -2032,9 +2034,10 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     const c = r.conn as Connection;
     const lb = labelBox({ ...r, conn: { ...c, label: c.label || 'X' } });
     const at = lb?.p ?? r.pts[Math.floor(r.pts.length / 2)];
-    rect = tr({ x: at.x - 40, y: at.y - 7, w: 80, h: 14 });
+    const ls = r.labelSize ?? 6.5;
+    rect = tr({ x: at.x - 40, y: at.y - ls, w: 80, h: ls * 2 });
     initial = editing.typed ?? c.label;
-    fontSize = Math.max(11, 7 * view.z);
+    fontSize = Math.max(11, ls * 1.08 * view.z);
     const toOpen = !r.trunk && [c.from, c.to].some((e) => (pg.objects.find((o) => o.id === e.objId) as { open?: boolean } | undefined)?.open);
     if (toOpen)
       live = (v) => {

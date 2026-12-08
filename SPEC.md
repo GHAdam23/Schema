@@ -86,6 +86,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
   - **Racks** and **rack units** (rack elevations, Phase 3 — see §10).
 - Blocks are placed by dragging from the library panel (several highlighted blocks drag together) or double-clicking an entry. (The quick-insert search was removed in Phase 3 round 1.)
 - Style properties for lines, blocks, shapes, text: border thickness, solid/dashed, color.
+- **Default text sizes** (round 7; Settings → Project settings → Text sizes, or a page tab's right-click → Text sizes…): **line labels**, **blocks** and **new text**, set for the project (new projects: 9 pt each) and optionally overridden per page (empty = the project's). Line labels on the page follow at once (gap / box sized from it). Blocks: "100%" = port text at the block size (header / footer in proportion, so 9 pt ports ≈ 10.4 pt header); the Scale field shows % of that. Changing the block size rescales the blocks on the affected pages about their top-left, each keeping its own %, and re-fits / re-levels tags and open ends at their ports; one undo step. New text = font size of text boxes, rectangles, ellipses, containers and callouts added from then on (each stays editable). Placing a device on another page keeps its % relative to each page. Projects from before the setting keep their look (lines and blocks 6.5 pt, text 9 pt) until changed. Model: `Project.textSizes`, `Page.textSizes` (partial); `baseBlockScale()` in `model/textSizes.ts`; `BlockObj.scale` stays the absolute scale.
 - **Smart guides** while moving: edges / centres / port rows of other objects (red dashed), and **equal spacing** (round 6, magenta gap markers): an object snaps to sit centred between its nearest neighbours in the row / column, or at the same gap from a neighbour as that neighbour's gap to the next one. Only objects overlapping across the axis count; the closer of alignment and spacing wins (both shown when they coincide).
 
 ## 6. Connections (lines)
@@ -160,6 +161,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 7 feedback (see §11): project / page default text sizes (line labels, blocks, new text), 9 pt default
 - [x] Round 6 feedback (see §11): Dup +1 letters, editor cancel warning, full autosave to file + status, equal-spacing guides, O shortcut + growing open-end stubs, spread lines on shape sides, block fill
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
 
@@ -259,6 +261,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 7** (all addressed): project-wide and page-wide default text sizes for line labels, blocks and new text, starting at 9 pt; blocks at 100% have 9 pt port text (§5).
 
 **Phase 3 — round 6** (all addressed): Dup +1 steps a trailing letter (Port A → B) · block editor Cancel warns before losing changes · full autosave into the file with a green / red saved status and time above File / Export / Settings (§10 Files) · equal-spacing guides (§5) · **O** adds open ends to selected ports; an open end's stub grows as its label is typed (§6) · option to spread several lines along one side of a rectangle / text box (§6) · block background fill (§5).
 

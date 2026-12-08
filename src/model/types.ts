@@ -333,6 +333,15 @@ export interface Page {
   objects: PageObject[];
   connections: Connection[];
   bundles: Bundle[];
+  /** Overrides of the project's default text sizes for this page. */
+  textSizes?: Partial<TextSizes>;
+}
+
+/** Default text sizes (pt): line labels, block port text, new text boxes / shapes. */
+export interface TextSizes {
+  line: number;
+  block: number;
+  text: number;
 }
 
 export interface ProjectInfo {
@@ -389,6 +398,8 @@ export interface Project {
   signalTypes?: string[];
   /** Uploaded fonts replacing the built-in ones (embedded in the project and in PDFs). */
   fonts?: { narrow?: CustomFont; title?: CustomFont };
+  /** Default text sizes; missing = projects from before the setting (6.5 pt lines and blocks). */
+  textSizes?: TextSizes;
 }
 
 /** An uploaded font family: asset ids of its regular and (optional) bold TTF/OTF files. */

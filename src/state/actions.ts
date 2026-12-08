@@ -24,7 +24,8 @@ import type {
   TagObj,
   TextObj,
 } from '../model/types';
-import { isPortEndpoint } from '../model/types';
+import { isPortEndpoint, type TextSizes } from '../model/types';
+import { baseBlockScale, projectTextSizes, textSizesFor } from '../model/textSizes';
 import { newId } from '../model/ids';
 import { cloneDef, newPage } from '../model/project';
 import { DEFAULT_BLOCK_BORDER, DEFAULT_LINE, DEFAULT_RECT_BORDER, drawingArea } from '../model/defaults';
@@ -137,7 +138,7 @@ export function placeBlock(def: BlockDef, x: number, y: number, fromLibrary = tr
     }
   }
   const dev: ProjectDevice = { id: newId('dv'), defId, name: '' };
-  const obj: BlockObj = { id: newId('ob'), kind: 'block', deviceId: dev.id, x, y, scale: 1, border: { ...DEFAULT_BLOCK_BORDER } };
+  const obj: BlockObj = { id: newId('ob'), kind: 'block', deviceId: dev.id, x, y, scale: baseBlockScale(s.project, currentPage()), border: { ...DEFAULT_BLOCK_BORDER } };
   nextLabel(`Add ${dev.name} (${def.manufacturer} ${def.model})`);
   updateProject((d) => {
     if (newDef) d.blockDefs[newDef.id] = newDef;
@@ -164,8 +165,9 @@ export function placeBlocks(defs: BlockDef[], x: number, y: number, gap = 18): I
     }
     const dev: ProjectDevice = { id: newId('dv'), defId: pdef.id, name: '' };
     devices.push(dev);
-    objs.push({ id: newId('ob'), kind: 'block', deviceId: dev.id, x, y: top, scale: 1, border: { ...DEFAULT_BLOCK_BORDER } });
-    const h = blockLayout(pdef, '').h;
+    const sc = baseBlockScale(s.project, currentPage());
+    objs.push({ id: newId('ob'), kind: 'block', deviceId: dev.id, x, y: top, scale: sc, border: { ...DEFAULT_BLOCK_BORDER } });
+    const h = blockLayout(pdef, '').h * sc;
     top = Math.round((top + h + gap) / s.prefs.gridSize) * s.prefs.gridSize;
   }
   nextLabel(`Add ${defs.length} blocks`);
@@ -201,7 +203,7 @@ export function addText(x: number, y: number, text = 'Text', w?: number, h?: num
     w: w ?? 108,
     h: h ?? 27,
     text,
-    fontSize: 9,
+    fontSize: newTextSize(),
     bold: false,
     align: 'left',
     valign: 'top',
@@ -229,7 +231,7 @@ export function addRect(x: number, y: number, w = 108, h = 72): Id {
     border: { ...DEFAULT_RECT_BORDER },
     fill: null,
     text: '',
-    fontSize: 9,
+    fontSize: newTextSize(),
     bold: false,
     align: 'center',
     valign: 'middle',
@@ -242,11 +244,15 @@ export function addRect(x: number, y: number, w = 108, h = 72): Id {
   return o.id;
 }
 
-const textDefaults = { text: '', fontSize: 9, bold: false, align: 'center' as const, valign: 'middle' as const, color: '#000000' };
+/** Font size of newly added text boxes / shapes: the page's default text size. */
+function newTextSize() {
+  return textSizesFor(getState().project, currentPage()).text;
+}
+const textDefaults = () => ({ text: '', fontSize: newTextSize(), bold: false, align: 'center' as const, valign: 'middle' as const, color: '#000000' });
 
 export function addEllipse(x: number, y: number, w = 90, h = 54): Id {
   nextLabel('Add ellipse');
-  const o: EllipseObj = { id: newId('ob'), kind: 'ellipse', x, y, w, h, border: { ...DEFAULT_RECT_BORDER }, fill: null, ...textDefaults };
+  const o: EllipseObj = { id: newId('ob'), kind: 'ellipse', x, y, w, h, border: { ...DEFAULT_RECT_BORDER }, fill: null, ...textDefaults() };
   updateProject((d) => void pageDraft(d).objects.push(o));
   setState({ selection: [o.id], selectedPorts: [] });
   return o.id;
@@ -265,7 +271,7 @@ export function addContainer(x: number, y: number, w = 216, h = 144): Id {
     border: { color: '#000000', width: 1, dash: 'dashed' },
     fill: null,
     headerFill: '#e2e8f0',
-    ...textDefaults,
+    ...textDefaults(),
     text: 'Container',
     align: 'left',
     bold: true,
@@ -290,7 +296,7 @@ export function addCallout(x: number, y: number, shape: CalloutObj['shape'] = 'b
     border: { color: '#000000', width: 0.75, dash: 'solid' },
     fill: '#ffffff',
     tail: defaultTail(cloud, w, h),
-    ...textDefaults,
+    ...textDefaults(),
     text: 'Note',
     wrap: true,
     shape: cloud ? 'cloud' : undefined,
@@ -737,8 +743,11 @@ export function placeInstance(deviceId: Id, x: number, y: number): Id | null {
     setState({ selection: [existing.id], selectedPorts: [] });
     return null;
   }
-  const other = s.project.pages.flatMap((p) => p.objects).find((o): o is BlockObj => o.kind === 'block' && o.deviceId === deviceId);
-  const obj: BlockObj = { id: newId('ob'), kind: 'block', deviceId, x, y, scale: other?.scale ?? 1, border: { ...(other?.border ?? DEFAULT_BLOCK_BORDER) } };
+  const otherPg = s.project.pages.find((p) => p.objects.some((o) => o.kind === 'block' && o.deviceId === deviceId));
+  const other = otherPg?.objects.find((o): o is BlockObj => o.kind === 'block' && o.deviceId === deviceId);
+  // Same size relative to each page's block text size.
+  const scale = (other ? other.scale / baseBlockScale(s.project, otherPg) : 1) * baseBlockScale(s.project, pg);
+  const obj: BlockObj = { id: newId('ob'), kind: 'block', deviceId, x, y, scale, border: { ...(other?.border ?? DEFAULT_BLOCK_BORDER) } };
   nextLabel(`Place ${dev.name} on this page too`);
   updateProject((d) => void pageDraft(d).objects.push(obj));
   setState({ selection: [obj.id], selectedPorts: [] });
@@ -2177,3 +2186,75 @@ export function equipmentListCsv(project: Project): string {
 }
 
 void rotOf;
+
+// ---------------------------------------------------------------------------------------------
+// Default text sizes (project-wide, with per-page overrides)
+
+/**
+ * Change the project's default text sizes (`pageId` null) or one page's overrides (a size of
+ * null = back to the project's). Line labels follow at once. Blocks on the affected pages are
+ * rescaled so their text matches the new block size (each keeps its own % relative to it), and
+ * tags / open ends sitting level at their ports follow. New text uses the new text size.
+ */
+export function setTextSizes(pageId: Id | null, patch: Partial<Record<keyof TextSizes, number | null>>) {
+  const s = getState();
+  const before = s.project;
+  const k = (pg: Page, p: Project) => baseBlockScale(p, pg);
+  nextLabel(pageId ? 'Page text sizes' : 'Project text sizes');
+  updateProject((d) => {
+    if (pageId) {
+      const pg = d.pages.find((p) => p.id === pageId);
+      if (!pg) return;
+      const ts: Partial<TextSizes> = { ...pg.textSizes };
+      for (const [key, v] of Object.entries(patch) as [keyof TextSizes, number | null][]) {
+        if (v === null) delete ts[key];
+        else ts[key] = v;
+      }
+      pg.textSizes = Object.keys(ts).length ? ts : undefined;
+      if (!pg.textSizes) delete pg.textSizes;
+    } else {
+      const ts = projectTextSizes(d as Project);
+      for (const [key, v] of Object.entries(patch) as [keyof TextSizes, number | null][]) if (v !== null) ts[key] = v;
+      d.textSizes = ts;
+    }
+    for (let i = 0; i < d.pages.length; i++) {
+      const oldPg = before.pages.find((p) => p.id === d.pages[i].id);
+      if (!oldPg) continue;
+      const f = k(d.pages[i] as Page, d as Project) / k(oldPg, before);
+      if (Math.abs(f - 1) < 1e-9) continue;
+      rescaleBlocks(before, oldPg, d.pages[i], f);
+    }
+  });
+}
+
+function rescaleBlocks(project: Project, oldPg: Page, pg: Draft<Page>, f: number) {
+  const blocks = new Map<Id, BlockObj>();
+  for (const o of oldPg.objects) if (o.kind === 'block') blocks.set(o.id, o);
+  for (const o of pg.objects) if (o.kind === 'block') o.scale = Math.round(o.scale * f * 10000) / 10000;
+  // Tags and open ends level with a port of a rescaled block: re-fit to the row and keep their place.
+  for (const c of oldPg.connections) {
+    for (const [a, b] of [
+      [c.from, c.to],
+      [c.to, c.from],
+    ] as const) {
+      if (!isPortEndpoint(a) || isPortEndpoint(b) || !('fx' in b)) continue;
+      const blk = blocks.get(a.objId);
+      const tag0 = oldPg.objects.find((o) => o.id === b.objId);
+      if (!blk || tag0?.kind !== 'tag') continue;
+      const a0 = portAnchor(project, blk, a.portId);
+      if (!a0) continue;
+      const sz0 = tagSize(project, tag0);
+      if (Math.abs(tag0.y + sz0.h / 2 - a0.y) > 0.5) continue;
+      const newBlk = pg.objects.find((o) => o.id === blk.id) as BlockObj;
+      const a1 = portAnchor(project, { ...blk, scale: newBlk.scale }, a.portId);
+      const tag = pg.objects.find((o) => o.id === tag0.id) as Draft<TagObj>;
+      if (!a1 || !tag) continue;
+      const fit0 = tagRowFit(blk.scale);
+      if (tag0.height !== undefined && Math.abs(tag0.height - fit0.height) < 0.01) Object.assign(tag, tagRowFit(newBlk.scale));
+      const sz1 = tagSize(project, tag as TagObj);
+      const off = tag0.x + b.fx * sz0.w - a0.x;
+      tag.x = a1.x + off * f - b.fx * sz1.w;
+      tag.y = a1.y - sz1.h / 2;
+    }
+  }
+}

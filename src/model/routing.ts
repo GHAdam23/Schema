@@ -7,6 +7,7 @@
 // the end segments always stretch to the anchors, lines stay attached when objects move while
 // keeping the user's adjusted middle segments.
 
+import { textSizesFor } from './textSizes';
 import type { BlockObj, Bundle, Connection, Endpoint, Page, Project } from './types';
 import { isPortEndpoint } from './types';
 import { portAnchor } from './blockGeometry';
@@ -16,6 +17,7 @@ import { measureText } from '../text/fonts';
 export { objBounds };
 export type { Pt, Rect };
 export type Axis = 'h' | 'v';
+/** Line label size in projects from before text sizes were a setting (see textSizes.ts). */
 export const LABEL_SIZE = 6.5;
 
 export interface Anchor extends Pt {
@@ -217,6 +219,8 @@ export interface ResolvedRoute {
   legs?: [Pt, Pt][];
   /** Snake trunk (keyed by the bundle id): the bars joining the legs, and the member lines. */
   trunk?: { bundle: Bundle; bars: [Pt, Pt][]; members: string[] };
+  /** Font size of the line's label on this page (pt). */
+  labelSize?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -567,6 +571,8 @@ export function resolvePageRoutes(project: Project, page: Page): Map<string, Res
   const hit = pageRouteCache.get(page);
   if (hit && hit.project === project) return hit.routes;
   const routes = computePageRoutes(project, page);
+  const size = textSizesFor(project, page).line;
+  for (const r of routes.values()) r.labelSize = size;
   pageRouteCache.set(page, { project, routes });
   return routes;
 }
@@ -683,8 +689,8 @@ function laneUTurns(rs: ResolvedRoute[], horiz: boolean, setBends: (r: ResolvedR
 export const LEG_MIN = 18;
 
 /** Width of a line label's gap. */
-export function labelGapWidth(label: string) {
-  return measureText(label, 'narrow', LABEL_SIZE) + 4;
+export function labelGapWidth(label: string, size = LABEL_SIZE) {
+  return measureText(label, 'narrow', size) + 4;
 }
 
 /**
@@ -708,7 +714,7 @@ function resolveBundle(project: Project, page: Page, b: Bundle, out: Map<string,
   // rectangle) takes the trunk directly at the first line's attachment point.
   const portA = ends.every((x) => x.pa);
   const portB = ends.every((x) => x.pb);
-  const labelW = Math.max(0, ...members.map((c) => (c.label ? labelGapWidth(c.label) : 0)));
+  const labelW = Math.max(0, ...members.map((c) => (c.label ? labelGapWidth(c.label, textSizesFor(project, page).line) : 0)));
   const leg = Math.max(LEG_MIN, labelW + 12);
   const side = (anchors: Anchor[], isPort: boolean) => {
     if (!isPort) return { anchor: { ...anchors[0] }, bar: null as [Pt, Pt] | null };

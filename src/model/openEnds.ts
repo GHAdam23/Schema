@@ -5,6 +5,7 @@ import { isPortEndpoint } from './types';
 import { portAnchor } from './blockGeometry';
 import { labelGapWidth } from './routing';
 import { openEndSize } from './tags';
+import { textSizesFor } from './textSizes';
 
 /** Room left either side of the label on a stub. */
 const MARGIN = 12;
@@ -32,7 +33,7 @@ export function fitOpenEnds(project: Project, prev: Project) {
         const attachX = tag.x + b.fx * sz.w;
         const len = (attachX - an.x) * an.dir[0];
         if (len <= 0) continue;
-        const need = labelGapWidth(c.label) + MARGIN * 2;
+        const need = labelGapWidth(c.label, textSizesFor(project, page).line) + MARGIN * 2;
         if (len < need) tag.x += (need - len) * an.dir[0];
       }
     }

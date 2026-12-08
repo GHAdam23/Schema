@@ -1,3 +1,4 @@
+import { baseBlockScale, textSizesFor } from '../model/textSizes';
 import type { BlockDef, BlockObj, BoxObj, Bundle, Connection, ImageObj, PageObject, StrokeStyle, TagObj, TextObj, TextProps, TextualObj } from '../model/types';
 import { setState, useStore, currentPage, type AppState } from '../state/store';
 import {
@@ -711,6 +712,9 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
   const here = s.project.pages.findIndex((p) => p.id === s.pageId);
   // Compare what this block actually uses: its own port list (this instance) or the project's model.
   const cmp = base;
+  // 100% = port text at the page's block text size.
+  const page = s.project.pages.find((p) => p.id === s.pageId);
+  const unit = baseBlockScale(s.project, page);
   const lib = s.library.find((l) => l.id === cmp.libraryId) ?? s.library.find((l) => l.manufacturer === cmp.manufacturer && l.model === cmp.model);
   const differs = !!lib && !sameDef(lib, cmp);
   const hidden = new Set(o.hidden ?? []);
@@ -757,13 +761,13 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
       )}
       <div className="fieldgroup">
         <label>
-          Scale <NumberField min={30} max={400} step={5} width={56} value={Math.round(o.scale * 1000) / 10} onCommit={(v) => patchObjects([o.id], (t) => void (t.kind === 'block' && (t.scale = Math.min(4, Math.max(0.3, v / 100)))))} /> %
+          Scale <NumberField min={30} max={400} step={5} width={56} value={Math.round((o.scale / unit) * 1000) / 10} onCommit={(v) => patchObjects([o.id], (t) => void (t.kind === 'block' && (t.scale = Math.min(4, Math.max(0.3, (v / 100) * unit)))))} /> %
         </label>
         <button title="Move this block so its lines run straight" onClick={straighten}>
           Straighten
         </button>
-        {o.scale !== 1 && (
-          <button title="Back to 100% (rows then line up with other 100% blocks)" onClick={() => patchObjects([o.id], (t) => void (t.kind === 'block' && (t.scale = 1)))}>
+        {Math.abs(o.scale - unit) > 1e-4 && (
+          <button title={`Back to 100% — port text at the page's block text size (${textSizesFor(s.project, page).block} pt); rows then line up with other 100% blocks`} onClick={() => patchObjects([o.id], (t) => void (t.kind === 'block' && (t.scale = unit)))}>
             Reset to 100%
           </button>
         )}
