@@ -877,6 +877,20 @@ table.backups th {
   max-width: 420px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
+.toast.has-action {
+  pointer-events: auto;
+}
+.toast-btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+.toast-btns button:not(.primary) {
+  background: transparent;
+  color: #e5e7eb;
+  border: 1px solid #6b7280;
+}
 .toast.warn {
   background: var(--warn-bg);
   color: var(--warn);

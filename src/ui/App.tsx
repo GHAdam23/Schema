@@ -8,7 +8,7 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { BlockEditor } from './BlockEditor';
 import { PrefsDialog, TitleBlockDialog, ExportPdfDialog, BackupsDialog, SignalTypesDialog, SignalColorsDialog, ProjectSettingsDialog, HistoryDialog, TagTargetDialog } from './Dialogs';
 import { isMediaFile } from '../io/importMedia';
-import { currentPage, getState, redo, setState, undo, useStore } from '../state/store';
+import { currentPage, dismissToast, getState, redo, setState, undo, useStore } from '../state/store';
 import {
   addOpenEnds,
   copySelection,
@@ -219,8 +219,22 @@ export function App() {
       {modal?.kind === 'tagTarget' && <TagTargetDialog key={modal.objId} objId={modal.objId} isNew={modal.isNew} fromOpen={modal.fromOpen} />}
       <div className="toasts">
         {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.kind}>
+          <div key={t.id} className={'toast ' + t.kind + (t.action ? ' has-action' : '')}>
             {t.text}
+            {t.action && (
+              <span className="toast-btns">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    dismissToast(t.id);
+                    t.action!.run();
+                  }}
+                >
+                  {t.action.label}
+                </button>
+                <button onClick={() => dismissToast(t.id)}>Not now</button>
+              </span>
+            )}
           </div>
         ))}
       </div>

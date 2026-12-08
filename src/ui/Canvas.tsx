@@ -61,6 +61,7 @@ import {
   paste,
   zOrder,
   type Carry,
+  offerLooseLink,
 } from '../state/actions';
 import { importMedia } from '../state/fileOps';
 import { addAccessory, addRack, imageIntoRack, mountDevice, mountFromLibrary, mountImage, settleUnits } from '../state/rackActions';
@@ -2053,6 +2054,7 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
         patchConnections([c.id], (cc) => void (cc.label = v.trim()), false);
         labelLast(v.trim() ? `Label line "${v.trim()}"` : 'Clear line label');
         dropCheckpointIfUnchanged();
+        if (v.trim()) offerLooseLink(c.id);
         return;
       }
       if (r.trunk) {
@@ -2061,6 +2063,7 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
       } else {
         nextLabel(v.trim() ? `Label line "${v.trim()}"` : 'Clear line label');
         patchConnections([c.id], (cc) => void (cc.label = v.trim()));
+        if (v.trim() && v.trim() !== c.label) offerLooseLink(c.id);
       }
     };
   }

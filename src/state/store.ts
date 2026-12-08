@@ -18,6 +18,8 @@ export interface Toast {
   id: number;
   text: string;
   kind: 'info' | 'warn' | 'error';
+  /** A button in the toast (e.g. "Link"). */
+  action?: { label: string; run: () => void };
 }
 
 export interface AppState {
@@ -266,10 +268,15 @@ export function replaceProject(project: Project, handle: FileSystemFileHandle | 
 }
 
 let toastId = 0;
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 3500) {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 3500, action?: Toast['action']) {
   const id = ++toastId;
-  setState((s) => ({ toasts: [...s.toasts, { id, text, kind }] }));
-  setTimeout(() => setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
+  setState((s) => ({ toasts: [...s.toasts, { id, text, kind, action }] }));
+  setTimeout(() => dismissToast(id), ms);
+  return id;
+}
+
+export function dismissToast(id: number) {
+  setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
 }
 
 export function currentPage(s: AppState = state) {
