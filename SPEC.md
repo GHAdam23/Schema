@@ -263,7 +263,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
-**Phase 3 — round 8** (all addressed): typing a label on a loose end that matches another loose end's label offers (toast) to link the two with reference tags (§6 Open ends).
+**Phase 3 — round 8** (all addressed): typing a label on a loose end that matches another loose end's label offers (toast) to link the two with reference tags (§6 Open ends). · fix: automatic routes around blocks broke for blocks at a fractional scale (e.g. after changing the block text size): the router's 0.01 pt grid rounding left a tiny jog at the start that was read as a bend, sending the line back through its own block. The grid now keeps exact anchor coordinates.
 
 **Phase 3 — round 7** (all addressed): project-wide and page-wide default text sizes for line labels, blocks and new text, starting at 9 pt; blocks at 100% have 9 pt port text (§5).
 
