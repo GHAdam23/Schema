@@ -52,6 +52,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Paste rows directly from Excel / tab-separated text.
 - **Pattern fill**: e.g. `SDI IN {n}`, n = 1–10, with signal + connector → generates rows. Also "duplicate and increment" on selected rows (**Dup +1**: a trailing number counts up, a trailing single letter steps A → B → … Z → AA; round 6).
 - **Cancel** (button, Escape or clicking outside) asks before throwing away changes (round 6).
+- Patch panels (round 11): the port names list has row selection (click row numbers, Shift / Ctrl) with **Dup +1** (Ctrl+D: the selected names, counted on, go into the rows after them — overwriting, as the grid fixes the port count — and become the selection, so repeating carries on) and **Fill down +1** (every row below the selected one, counting on from its name).
 - Library browser: search/filter by manufacturer, model, signal type. Multi-select (Ctrl/Shift-click, Select all); export writes only the highlighted blocks (one block → file named after it). Import merges whatever the file contains.
 
 ### Signal types
@@ -80,6 +81,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - PowerPoint-like interaction: select, multi-select, marquee, move, resize, align/distribute, grid + snap, smart guides, copy/paste, z-order, zoom/pan.
 - Objects:
   - **Blocks** — scalable, **not rotatable**. Per-block border color/thickness/style and background fill (white by default, any colour or none; round 6).
+  - Text in text boxes, rectangles, ellipses and callouts can run **vertically** (round 11: direction buttons Abc / Abc ↑ / Abc ↓ in its properties; laid out in the box turned a quarter turn, typed in a turned editor, grows the box along its height).
   - Text boxes, rectangles (rectangles can hold text — double-click to type; text always shrinks to stay inside its box, optional word-wrap), circles/ellipses, containers (labeled grouping frames), callouts — all rotatable.
   - Imported images (JPG/PNG) and single-page PDFs — rotatable. PDFs stay embedded as the original and export as true vector (pdf-lib embedPage). SVG import also accepted.
   - **Reference tags** (see §7).
@@ -161,6 +163,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
 - [x] Round 5 feedback (see §11): keep lines of deleted objects as open ends, Find across pages
+- [x] Round 11 feedback (see §11): panel Dup +1, vertical text, grabbing off-page handles
 - [x] Round 10 feedback (see §11): readable spacing of spread lines on short sides
 - [x] Round 9 feedback (see §11): fan-out of one port into one shape
 - [x] Round 8 feedback (see §11): offer to link loose ends with matching labels by reference tags
@@ -264,6 +267,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
 ## 11. Feedback log
+
+**Phase 3 — round 11** (all addressed): Dup +1 (and Fill down +1) in the patch panel editor (§3) · vertical text direction in shapes (§5) · a callout's pointer tip (or any handle / object) off the page can be grabbed again — pressing there no longer always pans.
 
 **Phase 3 — round 10** (all addressed): lines spread along a short side of a shape sit further apart (readable labels) but not near its corners (§6).
 

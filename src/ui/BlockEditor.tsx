@@ -559,6 +559,61 @@ function PanelFields({ def, signalTypes, onChange, maxRu }: { def: BlockDef; sig
   };
   const rename = (i: number, name: string) =>
     onChange({ ...def, left: def.left.map((p, k) => (k === i ? { ...p, name } : p)), right: def.right.map((p, k) => (k === i ? { ...p, name } : p)) });
+  const renameMany = (names: Map<number, string>) =>
+    onChange({ ...def, left: def.left.map((p, k) => (names.has(k) ? { ...p, name: names.get(k)! } : p)), right: def.right.map((p, k) => (names.has(k) ? { ...p, name: names.get(k)! } : p)) });
+  // Row selection (row numbers: click, Shift = range, Ctrl = toggle) for Dup +1 / Fill down.
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const anchor = useRef<number | null>(null);
+  const clickRow = (e: React.MouseEvent, i: number) => {
+    if (e.shiftKey && anchor.current !== null) {
+      const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)];
+      setSel(new Set(Array.from({ length: b - a + 1 }, (_, k) => a + k)));
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const n = new Set(sel);
+      if (n.has(i)) n.delete(i);
+      else n.add(i);
+      setSel(n);
+    } else setSel(new Set([i]));
+    anchor.current = i;
+  };
+  const nameOf = (i: number) => def.left[i]?.name || String(i + 1);
+  // The panel's ports are fixed by the grid: Dup +1 writes the selected names, counted on, into the
+  // rows after the selection (overwriting them) and selects those, so pressing it again carries on.
+  const dupIncrement = () => {
+    const idx = [...sel].sort((a, b) => a - b);
+    if (!idx.length) return;
+    const last = idx[idx.length - 1];
+    const names = new Map<number, string>();
+    idx.forEach((i, k) => {
+      const t = last + 1 + k;
+      if (t < def.left.length) names.set(t, incrementName(nameOf(i), idx.length));
+    });
+    if (!names.size) return;
+    renameMany(names);
+    setSel(new Set(names.keys()));
+    anchor.current = Math.min(...names.keys());
+  };
+  // Fill down +1: every row below the (first) selected one, counting on from its name.
+  const fillDown = () => {
+    if (!sel.size) return;
+    const first = Math.min(...sel);
+    const names = new Map<number, string>();
+    let n = nameOf(first);
+    for (let t = first + 1; t < def.left.length; t++) names.set(t, (n = incrementName(n, 1)));
+    if (names.size) renameMany(names);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && !(e.target as HTMLElement).closest('input, textarea, select')) {
+        e.preventDefault();
+        dupIncrement();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const sigs = sig && !signalTypes.includes(sig) ? [sig, ...signalTypes] : signalTypes;
   return (
     <>
@@ -592,9 +647,17 @@ function PanelFields({ def, signalTypes, onChange, maxRu }: { def: BlockDef; sig
         {perU === 1 ? 'XLR-size connectors: 1 row per U' : 'RJ45-size connectors: up to 2 rows per U'}
         {maxRu ? ` — at most ${maxRows} row${maxRows > 1 ? 's' : ''} in this ${maxRu}U panel.` : def.rack && def.rack.width !== 'custom' ? ` — needs at least ${panelMinRu(def)}U (the height follows the rows).` : '.'}
       </div>
+      <div className="be-tools">
+        <button disabled={!sel.size} onClick={dupIncrement} title="Copy the selected port names into the rows after them, counting up (Port A → Port B, 1 → 2) (Ctrl+D)">
+          Dup +1
+        </button>
+        <button disabled={!sel.size} onClick={fillDown} title="Name every row below the selected one, counting up from its name">
+          Fill down +1
+        </button>
+      </div>
       <div className="be-grids">
         <div className="be-grid active">
-          <div className="be-grid-title">Ports</div>
+          <div className="be-grid-title">Ports <span className="muted small">— click row numbers to select (Shift = range, Ctrl = toggle)</span></div>
           <table>
             <thead>
               <tr>
@@ -604,10 +667,12 @@ function PanelFields({ def, signalTypes, onChange, maxRu }: { def: BlockDef; sig
             </thead>
             <tbody>
               {def.left.map((p, i) => (
-                <tr key={p.id}>
-                  <td className="rowhead">{i + 1}</td>
+                <tr key={p.id} className={sel.has(i) ? 'sel' : ''}>
+                  <td className="rowhead" onMouseDown={(e) => clickRow(e, i)}>
+                    {i + 1}
+                  </td>
                   <td>
-                    <input value={p.name} onChange={(e) => rename(i, e.target.value)} />
+                    <input value={p.name} placeholder={String(i + 1)} onChange={(e) => rename(i, e.target.value)} />
                   </td>
                 </tr>
               ))}
