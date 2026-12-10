@@ -19,7 +19,7 @@ import {
   type Pt,
   type ResolvedRoute,
 } from '../model/routing';
-import { buildPage, calloutTip, withLabelT, fitTextBox, labelBox, labelBoxes, labelTAt, naturalTextSize, TEXT_PAD, textBoxOf } from '../render/buildPage';
+import { buildPage, calloutTip, withLabelT, fitTextBox, textLayoutBox, type TextBox, labelBox, labelBoxes, labelTAt, naturalTextSize, TEXT_PAD, textBoxOf } from '../render/buildPage';
 import { SvgItems } from '../render/SvgRender';
 import { checkpoint, currentPage, labelLast, revertToCheckpoint, nextLabel, dropCheckpointIfUnchanged, getState, setState, updateProject, useStore } from '../state/store';
 import {
@@ -330,7 +330,12 @@ export function Canvas() {
     const p = toPage(e.clientX, e.clientY);
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     // Pan: middle or right drag, Space+drag, the Hand tool, or dragging the grey area around the page.
-    const offPage = p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h;
+    // Off the page counts as grey area only where nothing can be grabbed: a handle (e.g. a callout's
+    // pointer tip pulled off the page) or an object hanging over the edge still works there.
+    const offPage =
+      (p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h) &&
+      !(e.target as Element).closest('[data-hit]') &&
+      !hitObject(getState().project, currentPage(), p.x, p.y);
     setMenu(null);
     if (e.button === 1 || e.button === 2 || (e.button === 0 && (spaceDown.current || getState().tool === 'pan' || offPage))) {
       setDrag({ t: 'pan', sx: e.clientX, sy: e.clientY, orig: viewRef.current, menu: e.button === 2 });
@@ -1987,15 +1992,17 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
   if (editing.kind === 'text') {
     const o = pg.objects.find((x) => x.id === editing.id) as TextualObj | undefined;
     if (!o || !('text' in o)) return null;
-    const tb = o.kind === 'container' ? { ...textBoxOf(o), h: Math.max(textBoxOf(o).h, o.fontSize * 1.2 + TEXT_PAD * 2) } : o;
+    const tb0 = o.kind === 'container' ? { ...textBoxOf(o), h: Math.max(textBoxOf(o).h, o.fontSize * 1.2 + TEXT_PAD * 2) } : o;
+    // Vertical text is typed in the box turned a quarter turn, shown turned into place.
+    const tb = o.kind === 'container' ? tb0 : textLayoutBox(tb0 as TextBox);
     rect = tr({ x: tb.x, y: tb.y, w: tb.w, h: Math.max(tb.h, 20) });
-    const rot = rotOf(o);
+    const rot = rotOf(o) + (o.kind === 'container' || !o.textDir ? 0 : o.textDir === 'up' ? -90 : 90);
     if (rot) {
       const c = centre(localBox(s.project, o));
       rotate = { deg: rot, origin: `${(c.x - tb.x) * view.z}px ${(c.y - tb.y) * view.z}px` };
     }
     initial = o.text;
-    fontSize = fitTextBox(textBoxOf(o)).size * view.z;
+    fontSize = fitTextBox(textLayoutBox(textBoxOf(o))).size * view.z;
     commit = (v) => {
       nextLabel('Edit text');
       patchObjects([o.id], (t) => {
@@ -2003,9 +2010,11 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
         t.text = v;
         // Text boxes grow to fit what was typed (like PowerPoint); shrinking the box later scales the text.
         if (t.kind === 'text' && o.kind === 'text') {
-          const n = naturalTextSize({ ...o, text: v });
-          if (t.wrap === false && n.w > t.w) t.w = Math.ceil(n.w);
-          if (n.h > t.h) t.h = Math.ceil(n.h);
+          const n = naturalTextSize({ ...textLayoutBox(o), text: v });
+          // Vertical text: its width runs along the box's height.
+          const [W, H] = o.textDir ? (['h', 'w'] as const) : (['w', 'h'] as const);
+          if (t.wrap === false && n.w > t[W]) t[W] = Math.ceil(n.w);
+          if (n.h > t[H]) t[H] = Math.ceil(n.h);
         }
       });
     };

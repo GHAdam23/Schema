@@ -468,8 +468,26 @@ export function textTop(o: TextBox) {
   return o.y + padY - lead;
 }
 
+/**
+ * Vertical text (textDir up / down) is laid out horizontally in the box turned a quarter turn
+ * (same centre, width and height swapped), then rotated into place.
+ */
+export function textLayoutBox(o: TextBox): TextBox {
+  if (!o.textDir) return o;
+  const cx = o.x + o.w / 2;
+  const cy = o.y + o.h / 2;
+  return { ...o, textDir: undefined, x: cx - o.h / 2, y: cy - o.w / 2, w: o.h, h: o.w };
+}
+
 export function drawTextIn(out: DLItem[], o: TextBox) {
   if (!o.text) return;
+  if (o.textDir) {
+    const sb = textLayoutBox(o);
+    const items: DLItem[] = [];
+    drawTextIn(items, sb);
+    out.push({ t: 'group', m: rotMatrix(sb, o.textDir === 'up' ? -90 : 90), items });
+    return;
+  }
   const font = o.bold ? 'narrowBold' : 'narrow';
   const { size, lines, padX } = fitTextBox(o);
   const lh = size * LINE;

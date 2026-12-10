@@ -105,6 +105,8 @@ export interface TextProps {
   color: string;
   /** Word-wrap long lines (otherwise only explicit line breaks). Text always shrinks to fit its box. */
   wrap?: boolean;
+  /** Text direction: none = horizontal; 'up' = rotated to read bottom-to-top; 'down' = top-to-bottom. */
+  textDir?: 'up' | 'down';
 }
 
 /** Objects with a box that can be rotated about their centre (everything except blocks and tags). */

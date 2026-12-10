@@ -27,7 +27,7 @@ import {
   updateFromLibrary,
 } from '../state/actions';
 import { DEFAULT_LINE } from '../model/defaults';
-import { fitTextBox, textBoxOf, titleBlockObjects } from '../render/buildPage';
+import { fitTextBox, textBoxOf, textLayoutBox, titleBlockObjects } from '../render/buildPage';
 import { devicePages, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
@@ -878,7 +878,7 @@ function BlockSection({ s, o }: { s: AppState; o: BlockObj }) {
 
 function TextFields({ o }: { o: TextualObj }) {
   const patch = (fn: (t: TextProps) => void) => patchObjects([o.id], (t) => void ('text' in t && fn(t as TextProps)));
-  const fitted = fitTextBox(textBoxOf(o)).size;
+  const fitted = fitTextBox(textLayoutBox(textBoxOf(o))).size;
   const container = o.kind === 'container';
   return (
     <>
@@ -931,6 +931,21 @@ function TextFields({ o }: { o: TextualObj }) {
               ] as const
             ).map(([a, l]) => (
               <button key={a} className={o.valign === a ? 'active' : ''} title={'Vertical: ' + a} onClick={() => patch((t) => (t.valign = a))}>
+                {l}
+              </button>
+            ))}
+          </span>
+        )}
+        {!container && (
+          <span className="seg" title="Text direction">
+            {(
+              [
+                [undefined, 'Abc', 'Horizontal'],
+                ['up', 'Abc ↑', 'Vertical, reading upwards (bottom to top)'],
+                ['down', 'Abc ↓', 'Vertical, reading downwards (top to bottom)'],
+              ] as const
+            ).map(([d, l, tip]) => (
+              <button key={l} className={o.textDir === d ? 'active' : ''} title={tip} onClick={() => patch((t) => (d ? (t.textDir = d) : delete t.textDir))}>
                 {l}
               </button>
             ))}
