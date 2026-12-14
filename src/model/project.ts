@@ -101,3 +101,25 @@ export function normalizeDirs(d: BlockDef): BlockDef {
   for (const p of d.right) p.dir = 'OUT';
   return d;
 }
+
+/** Same block as far as a drawing is concerned: make / model, ports (name, signal, connector) and rack size. */
+export function sameDef(a: BlockDef, b: BlockDef) {
+  const ports = (d: BlockDef) => JSON.stringify([d.left, d.right].map((col) => col.map((p) => [p.name, p.signal, p.connector])));
+  const rack = (d: BlockDef) => JSON.stringify(d.rack ? [d.rack.ru, d.rack.width ?? 'full', d.rack.depth ?? 0] : null);
+  return a.manufacturer === b.manufacturer && a.model === b.model && ports(a) === ports(b) && rack(a) === rack(b);
+}
+
+/**
+ * The project's copies of a library block (by library id, or else by make / model) that devices
+ * use and that differ from it.
+ */
+export function projectCopiesOf(project: Project, lib: BlockDef, alsoNamed?: { manufacturer: string; model: string }): BlockDef[] {
+  const used = new Set(Object.values(project.devices).map((d) => d.defId));
+  return Object.values(project.blockDefs).filter(
+    (pd) =>
+      used.has(pd.id) &&
+      (pd.libraryId === lib.id ||
+        (!pd.libraryId && [lib, alsoNamed].some((n) => n && n.manufacturer === pd.manufacturer && n.model === pd.model))) &&
+      !sameDef(lib, pd),
+  );
+}

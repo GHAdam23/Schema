@@ -51,6 +51,11 @@ export interface AppState {
   pointer: { x: number; y: number } | null;
   /** Open modal, if any. */
   modal: Modal | null;
+  /**
+   * Edit: everything can be changed. View: read-only but interactive — click a cable to follow it,
+   * double-click a tag to go to the other end, find. Projects opened from a file start in View.
+   */
+  mode: 'edit' | 'view';
 }
 
 export interface HistoryEntry {
@@ -77,7 +82,11 @@ export type Modal =
    * Choose the device (and port) a reference tag points to. `isNew`: cancelling removes the tag again;
    * `fromOpen`: it was an open end a moment ago — cancelling turns it back into one.
    */
-  | { kind: 'tagTarget'; objId: Id; isNew: boolean; fromOpen?: boolean };
+  | { kind: 'tagTarget'; objId: Id; isNew: boolean; fromOpen?: boolean }
+  /** A library block was edited that the project uses: offer to update the project's copies. */
+  | { kind: 'libraryPush'; libId: Id; defIds: Id[] }
+  /** The cable list, to check (and turn round) before exporting it. */
+  | { kind: 'cableList' };
 
 const MAX_HISTORY = 200;
 
@@ -105,6 +114,7 @@ let state: AppState = {
   tool: 'select',
   pointer: null,
   modal: null,
+  mode: 'edit',
 };
 
 const listeners = new Set<() => void>();

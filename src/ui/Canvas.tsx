@@ -33,6 +33,7 @@ import {
   addOpenEnds,
   openEndToTag,
   connectOpenEnd,
+  reconnectEnd,
   addText,
   lineBox,
   lineEnds,
@@ -62,6 +63,9 @@ import {
   zOrder,
   type Carry,
   offerLooseLink,
+  looseEndList,
+  followTag,
+  linesAtPort,
 } from '../state/actions';
 import { importMedia } from '../state/fileOps';
 import { addAccessory, addRack, imageIntoRack, mountDevice, mountFromLibrary, mountImage, settleUnits } from '../state/rackActions';
@@ -95,9 +99,11 @@ type Drag =
   | { t: 'draw'; tool: Tool; start: Pt; id: Id | null }
   | { t: 'connect'; from: Endpoint; start: Pt; cur: Pt; moved: boolean; port: PortHit | null; additive: 'none' | 'shift' | 'ctrl'; multi?: PortHit[] }
   | { t: 'segment'; connId: Id; seg: number; start: Pt; bends: number[]; moved: boolean }
+  /** Dragging one end of a selected line to another port / shape / tag (the other end stays). */
+  | { t: 'connEnd'; connId: Id; end: 0 | 1; start: Pt; cur: Pt; moved: boolean }
   | { t: 'label'; connId: Id; idx: number; moved: boolean }
   /** `menu`: a right-button press — released without moving, it opens the context menu instead. */
-  | { t: 'pan'; sx: number; sy: number; orig: View; menu?: boolean; moved?: boolean };
+  | { t: 'pan'; sx: number; sy: number; orig: View; menu?: boolean; moved?: boolean; click?: boolean };
 
 interface Editing {
   kind: 'text' | 'device' | 'label';
@@ -113,6 +119,8 @@ interface Guide {
   y2: number;
   /** An equal-spacing marker (a gap between two objects) rather than an alignment line. */
   gap?: boolean;
+  /** The centre line of the page's drawing area. */
+  page?: boolean;
 }
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -177,6 +185,7 @@ export function Canvas() {
   const selectedPorts = useStore((s) => s.selectedPorts);
   const prefs = useStore((s) => s.prefs);
   const tool = useStore((s) => s.tool);
+  const viewing = useStore((s) => s.mode) === 'view';
   const page = project.pages.find((p) => p.id === pageId) ?? project.pages[0];
   const pageIndex = project.pages.indexOf(page);
   const size = PAGE_SIZES[page.size];
@@ -329,6 +338,12 @@ export function Canvas() {
     }
     const p = toPage(e.clientX, e.clientY);
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    if (getState().mode === 'view') {
+      // View mode: any drag pans; a click (no drag) picks a cable / port / device to highlight.
+      setMenu(null);
+      setDrag({ t: 'pan', sx: e.clientX, sy: e.clientY, orig: viewRef.current, click: e.button === 0 && !spaceDown.current });
+      return;
+    }
     // Pan: middle or right drag, Space+drag, the Hand tool, or dragging the grey area around the page.
     // Off the page counts as grey area only where nothing can be grabbed: a handle (e.g. a callout's
     // pointer tip pulled off the page) or an object hanging over the edge still works there.
@@ -411,6 +426,10 @@ export function Canvas() {
       setDrag({ t: 'resize', id, handle: hit.handle as Handle, start: p, orig: o, origSize: { w: b.w, h: b.h } });
       return;
     }
+    if (hit.hit === 'connEnd') {
+      setDrag({ t: 'connEnd', connId: hit.id!, end: hit.end === '0' ? 0 : 1, start: p, cur: p, moved: false });
+      return;
+    }
     if (hit.hit === 'label') {
       setState({ selection: [hit.id!], selectedPorts: [] });
       // Labels in a snake sit in the middle of their legs.
@@ -419,7 +438,10 @@ export function Canvas() {
       setDrag({ t: 'label', connId: hit.id!, idx: Number(hit.idx ?? 0), moved: false });
       return;
     }
-    if (hit.hit === 'seg') {
+    // A press on a port row starts a new line from that port, even where an existing line leaves
+    // it (so a second line is easy to draw); the existing line is grabbed further along.
+    const portUnder = hit.hit === 'seg' ? hitPort(s.project, pg, p.x, p.y) : null;
+    if (hit.hit === 'seg' && !portUnder) {
       const r = routes.get(hit.id!);
       if (!r) return;
       if (additive) {
@@ -499,7 +521,10 @@ export function Canvas() {
     const s = getState();
     const pg = currentPage(s);
     if (!d) {
-      if (!editing && s.tool === 'select') {
+      if (s.mode === 'view') {
+        setHoverPort(hitPort(s.project, pg, p.x, p.y));
+        setHoverShape(null);
+      } else if (!editing && s.tool === 'select') {
         const hp = hitPort(s.project, pg, p.x, p.y);
         setHoverPort(hp);
         const z0 = viewRef.current.z;
@@ -713,6 +738,14 @@ export function Canvas() {
         else setHoverShape(null);
         return;
       }
+      case 'connEnd': {
+        const moved = d.moved || Math.hypot((p.x - d.start.x) * z, (p.y - d.start.y) * z) >= DRAG_THRESHOLD;
+        setDrag({ ...d, cur: p, moved });
+        const t = endDropTarget(p, d.connId);
+        setHoverPort(t?.port ?? null);
+        setHoverShape(t?.shape ? { id: t.shape.objId, dot: t.shape } : null);
+        return;
+      }
       case 'segment': {
         const dd = Math.hypot((p.x - d.start.x) * z, (p.y - d.start.y) * z);
         if (!d.moved && dd < DRAG_THRESHOLD) return;
@@ -761,7 +794,8 @@ export function Canvas() {
     const d = dragRef.current;
     setDrag(null);
     setGuides([]);
-    if (d?.t === 'connect') setHoverShape(null);
+    if (d?.t === 'connect' || d?.t === 'connEnd') setHoverShape(null);
+    if (d?.t === 'connEnd') setHoverPort(null);
     if (!d) return;
     const s = getState();
     const pg = currentPage(s);
@@ -769,6 +803,7 @@ export function Canvas() {
     switch (d.t) {
       case 'pan':
         if (d.menu && !d.moved) openMenu(e, p);
+        if (d.click && !d.moved) viewClick(e, p);
         break;
       case 'move':
         setLineSnap(null);
@@ -843,6 +878,17 @@ export function Canvas() {
         if (!d.fresh) dropCheckpointIfUnchanged();
         break;
       }
+      case 'connEnd': {
+        if (!d.moved) break;
+        const t = endDropTarget(p, d.connId);
+        if (!t) {
+          toast('Drop the line end on a port, a shape or a reference tag to move it there.', 'info');
+          break;
+        }
+        const to: Endpoint = t.port ? { objId: t.port.objId, portId: t.port.portId } : t.shape!;
+        if (reconnectEnd(d.connId, d.end, to)) autoStraighten(d.connId);
+        break;
+      }
       case 'resize':
       case 'segment':
       case 'label':
@@ -887,6 +933,29 @@ export function Canvas() {
         break;
       }
     }
+  };
+
+  /**
+   * View mode click: a line (or snake) is highlighted the whole way; a port highlights its lines; a
+   * device or tag is highlighted with its lines. Shift adds to what's highlighted.
+   */
+  const viewClick = (e: React.PointerEvent, p: Pt) => {
+    const s = getState();
+    const pg = currentPage(s);
+    const add = e.shiftKey || e.ctrlKey || e.metaKey;
+    const set = (ids: Id[], ports: { objId: Id; portId: Id }[] = []) =>
+      setState(add ? { selection: [...new Set([...s.selection, ...ids])], selectedPorts: [...s.selectedPorts, ...ports] } : { selection: ids, selectedPorts: ports });
+    const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => ['seg', 'label'].includes((x as HTMLElement).dataset?.hit ?? '')) as HTMLElement | undefined;
+    const port = hitPort(s.project, pg, p.x, p.y);
+    if (el?.dataset.id && !port) return set([el.dataset.id]);
+    if (port) {
+      const ids = linesAtPort(pg, port.objId, port.portId).map((c) => c.id);
+      return set(ids.length ? ids : [port.objId], [{ objId: port.objId, portId: port.portId }]);
+    }
+    if (el?.dataset.id) return set([el.dataset.id]);
+    const o = hitObject(s.project, pg, p.x, p.y);
+    if (o) return set([o.id]);
+    if (!add) setState({ selection: [], selectedPorts: [] });
   };
 
   /** Right-click without dragging: select what's under the pointer (unless it's already selected) and show the menu. */
@@ -935,6 +1004,24 @@ export function Canvas() {
     const sh = hitShape(s.project, pg, p.x, p.y, 6 / viewRef.current.z);
     if (sh && sh.id !== selfId) return { shape: { objId: sh.id, ...outlinePointOf(s.project, sh, p.x, p.y) } };
     const o = hitObjectExcept(s.project, pg, p, selfId);
+    if (o?.kind === 'tag' && !o.open) {
+      const b = localBox(s.project, o);
+      return { shape: { objId: o.id, fx: p.x < b.x + b.w / 2 ? 0 : 1, fy: 0.5 } };
+    }
+    return null;
+  };
+
+  /** Where the dragged end of a line would go: a port, a side of a shape, or a reference tag. */
+  const endDropTarget = (p: Pt, connId: Id): { port?: PortHit; shape?: ShapeDot } | null => {
+    const s = getState();
+    const pg = currentPage(s);
+    const c = pg.connections.find((x) => x.id === connId);
+    if (!c) return null;
+    const hp = hitPort(s.project, pg, p.x, p.y);
+    if (hp) return { port: hp };
+    const sh = hitShape(s.project, pg, p.x, p.y, 6 / viewRef.current.z);
+    if (sh) return { shape: { objId: sh.id, ...outlinePointOf(s.project, sh, p.x, p.y) } };
+    const o = hitObject(s.project, pg, p.x, p.y, 2);
     if (o?.kind === 'tag' && !o.open) {
       const b = localBox(s.project, o);
       return { shape: { objId: o.id, fx: p.x < b.x + b.w / 2 ? 0 : 1, fy: 0.5 } };
@@ -1106,6 +1193,7 @@ export function Canvas() {
   // Drop from library panel
 
   const onDragOver = (e: React.DragEvent) => {
+    if (getState().mode === 'view') return;
     const t = e.dataTransfer.types;
     if (t.includes('application/x-schema-block') || t.includes('application/x-schema-device') || t.includes('application/x-schema-rackpart') || t.includes('application/x-schema-rack') || t.includes('Files')) {
       e.preventDefault();
@@ -1113,6 +1201,7 @@ export function Canvas() {
     }
   };
   const onDrop = (e: React.DragEvent) => {
+    if (getState().mode === 'view') return;
     const p = toPage(e.clientX, e.clientY);
     // Dropped on a rack: mount it there (the same device as on the schematics).
     const rack = rackAt(currentPage(), p, 4);
@@ -1174,7 +1263,19 @@ export function Canvas() {
     const p = toPage(e.clientX, e.clientY);
     const s = getState();
     const pg = currentPage(s);
-    const hit = ((e.target as Element).closest('[data-hit]') as HTMLElement | null)?.dataset ?? {};
+    if (s.mode === 'view') {
+      // Double-click a tag: go to its other end (that page, the port and its line highlighted).
+      const o = hitObject(s.project, pg, p.x, p.y);
+      if (o?.kind === 'tag') followTag(o);
+      return;
+    }
+    // The press captured the pointer, so the double-click's target is the canvas itself: look
+    // underneath the pointer for a line / label hit target instead.
+    const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => {
+      const h = (x as HTMLElement).dataset?.hit;
+      return h === 'seg' || h === 'label';
+    }) as HTMLElement | undefined;
+    const hit = under?.dataset ?? ((e.target as Element).closest('[data-hit]') as HTMLElement | null)?.dataset ?? {};
     if (hit.hit === 'seg' || hit.hit === 'label') {
       setEditing({ kind: 'label', id: hit.id! });
       return;
@@ -1225,6 +1326,18 @@ export function Canvas() {
     }
   }
 
+  if (drag?.t === 'connEnd' && drag.moved) {
+    const c = page.connections.find((x) => x.id === drag.connId);
+    const sA = c && resolveEndpoint(project, page, drag.end === 0 ? c.to : c.from);
+    if (sA) {
+      let eA: Anchor | null = null;
+      if (hoverPort) eA = resolveEndpoint(project, page, { objId: hoverPort.objId, portId: hoverPort.portId });
+      else if (hoverShape?.dot) eA = resolveEndpoint(project, page, hoverShape.dot);
+      if (!eA) eA = axisOf(sA) === 'h' ? { x: drag.cur.x, y: drag.cur.y, dx: drag.cur.x > sA.x ? -1 : 1, dy: 0 } : { x: drag.cur.x, y: drag.cur.y, dx: 0, dy: drag.cur.y > sA.y ? -1 : 1 };
+      preview = polyD(simplify(rawPoints(sA, eA, autoBends(sA, eA))));
+    }
+  }
+
   const previewWarn =
     drag?.t === 'connect' && hoverPort ? connectionWarnings(project, page, drag.from, { objId: hoverPort.objId, portId: hoverPort.portId }) : [];
 
@@ -1257,7 +1370,9 @@ export function Canvas() {
           <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" filter="url(#pageShadow)" />
           {prefs.showGrid && <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="url(#grid)" />}
           <SvgItems items={items} assets={project.assets} />
+          {viewing && <ViewHighlight project={project} page={page} routes={routes} selection={selSet} selectedPorts={selectedPorts} z={z} />}
           <Overlay
+            viewing={viewing}
             project={project}
             page={page}
             z={z}
@@ -1267,7 +1382,7 @@ export function Canvas() {
             selectedPorts={selectedPorts}
             hoverPort={hoverPort}
             hoverShape={hoverShape}
-            connecting={drag?.t === 'connect'}
+            connecting={drag?.t === 'connect' || drag?.t === 'connEnd'}
             elsewhere={elsewhere}
             tailHover={tailHover}
           />
@@ -1287,6 +1402,15 @@ export function Canvas() {
           )}
           {lineSnap && <circle cx={lineSnap.x} cy={lineSnap.y} r={4 / z} fill="none" stroke="#16a34a" strokeWidth={1.5 / z} pointerEvents="none" />}
           {guides.map((g, i) => {
+            if (g.page)
+              return (
+                <g key={i} pointerEvents="none">
+                  <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#16a34a" strokeWidth={1 / z} strokeDasharray={`${6 / z} ${3 / z}`} />
+                  <text x={(g.x1 + g.x2) / 2 + 4 / z} y={g.y1 === g.y2 ? g.y1 - 4 / z : g.y1 + 12 / z} fontSize={10 / z} fill="#15803d" fontFamily="system-ui, sans-serif">
+                    page centre
+                  </text>
+                </g>
+              );
             if (!g.gap) return <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#e11d48" strokeWidth={0.75 / z} strokeDasharray={`${3 / z} ${2 / z}`} pointerEvents="none" />;
             // Equal-spacing marker: the gap with end ticks.
             const t = 4 / z;
@@ -1297,6 +1421,7 @@ export function Canvas() {
         </g>
       </svg>
       {previewWarn.length > 0 && <div className="canvas-hint warn">{previewWarn.join(' ')}</div>}
+      {viewing && <div className="view-badge">View mode — click a cable to follow it · double-click a tag to go to its other end</div>}
       {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} />}
       {editing && <InlineEditor key={JSON.stringify(editing)} editing={editing} view={view} onDone={() => setEditing(null)} />}
     </div>
@@ -1437,25 +1562,37 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
     const myPortY: number[] = [];
     for (const b of bounds) if (b.o.kind === 'block') myPortY.push(...blockPortYs(project, { ...b.o, ...orig.get(b.o.id)! } as BlockObj));
 
-    let best = { d: tol, v: 0, at: 0 };
+    // The page's centre lines (drawing area, without the title block) pull the selection's centre.
+    const area = drawingArea(page.size);
+    const pc = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
+    let best: { d: number; v: number; at: number; page?: boolean } = { d: tol, v: 0, at: 0 };
     for (const mx of myX) for (const ox of xs) {
       const d = Math.abs(mx + dx - ox);
       if (d < best.d) best = { d, v: ox - mx, at: ox };
     }
+    {
+      const d = Math.abs(myX[1] + dx - pc.x);
+      if (d < Math.max(best.d, (10 / z)) && d <= best.d + 2 / z) best = { d, v: pc.x - myX[1], at: pc.x, page: true };
+    }
+    const pageLineX = (x: number): Guide => ({ x1: x, y1: area.y, x2: x, y2: area.y + area.h, page: true });
+    const pageLineY = (y: number): Guide => ({ x1: area.x, y1: y, x2: area.x + area.w, y2: y, page: true });
     // Equal spacing competes with edge/centre alignment: the closer one wins.
     const spaceBoxes = others.filter(({ o }) => o.kind !== 'line' && o.kind !== 'rackunit').map(({ b }) => b);
     const mvBox = { x: bx + dx, y: by + dy, w: bx2 - bx, h: by2 - by };
     const spX = spacingSnap(spaceBoxes, mvBox, true, tol);
-    if (spX && spX.d <= best.d + 0.01) {
+    const guideX = (b: typeof best) => (b.page ? pageLineX(b.at) : { x1: b.at, y1: 0, x2: b.at, y2: 2000 });
+    const guideY = (b: typeof best) => (b.page ? pageLineY(b.at) : { x1: 0, y1: b.at, x2: 3000, y2: b.at });
+    const tolX = best.page ? Math.max(tol, 10 / z) : tol;
+    if (spX && spX.d <= best.d + 0.01 && !best.page) {
       sdx = spX.v + dx;
       snappedX = true;
       guides.push(...spX.guides);
       // Aligned as well: show that too.
-      if (best.d < tol && Math.abs(best.v - sdx) < 0.01) guides.push({ x1: best.at, y1: 0, x2: best.at, y2: 2000 });
-    } else if (best.d < tol) {
+      if (best.d < tol && Math.abs(best.v - sdx) < 0.01) guides.push(guideX(best));
+    } else if (best.d < tolX) {
       sdx = best.v;
       snappedX = true;
-      guides.push({ x1: best.at, y1: 0, x2: best.at, y2: 2000 });
+      guides.push(guideX(best));
     }
     best = { d: tol, v: 0, at: 0 };
     if (!snappedY) {
@@ -1464,22 +1601,26 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
       const d = Math.abs(my + dy - oy);
       if (d < best.d) best = { d, v: oy - my, at: oy };
     }
-    if (best.d >= tol)
+    if (best.d >= tol) {
       for (const my of myY) for (const oy of ys) {
         const d = Math.abs(my + dy - oy);
         if (d < best.d) best = { d, v: oy - my, at: oy };
       }
+      const d = Math.abs(myY[1] + dy - pc.y);
+      if (d < Math.max(best.d, 10 / z) && d <= best.d + 2 / z) best = { d, v: pc.y - myY[1], at: pc.y, page: true };
+    }
+      const tolY = best.page ? Math.max(tol, 10 / z) : tol;
       const spY = spacingSnap(spaceBoxes, mvBox, false, tol);
-      if (spY && spY.d <= best.d + 0.01) {
+      if (spY && spY.d <= best.d + 0.01 && !best.page) {
         sdy = spY.v + dy;
         snappedY = true;
         guides.push(...spY.guides);
         // Aligned as well: show that too.
-        if (best.d < tol && Math.abs(best.v - sdy) < 0.01) guides.push({ x1: 0, y1: best.at, x2: 3000, y2: best.at });
-      } else if (best.d < tol) {
+        if (best.d < tol && Math.abs(best.v - sdy) < 0.01) guides.push(guideY(best));
+      } else if (best.d < tolY) {
         sdy = best.v;
         snappedY = true;
-        guides.push({ x1: 0, y1: best.at, x2: 3000, y2: best.at });
+        guides.push(guideY(best));
       }
     }
   }
@@ -1656,6 +1797,57 @@ function angleDeg(c: Pt, p: Pt) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// View mode: what's clicked stands out — everything else is veiled, the highlighted lines are drawn
+// over the veil in a strong colour, and the objects at their ends show through.
+
+function ViewHighlight(props: { project: Project; page: Page; routes: Map<Id, ResolvedRoute>; selection: Set<Id>; selectedPorts: { objId: Id; portId: Id }[]; z: number }) {
+  const { project, page, routes, selection, selectedPorts, z } = props;
+  const objIds = new Set(page.objects.filter((o) => selection.has(o.id)).map((o) => o.id));
+  // Lines: the ones clicked, a snake's lines, and every line of a highlighted device / tag.
+  const lineIds = new Set<Id>();
+  for (const c of page.connections) if (selection.has(c.id) || objIds.has(c.from.objId) || objIds.has(c.to.objId)) lineIds.add(c.id);
+  for (const b of page.bundles ?? []) if (selection.has(b.id)) b.connIds.forEach((id) => lineIds.add(id));
+  if (!lineIds.size && !objIds.size && !selectedPorts.length) return null;
+  const holes = new Set(objIds);
+  for (const c of page.connections) if (lineIds.has(c.id)) [c.from.objId, c.to.objId].forEach((id) => holes.add(id));
+  const size = PAGE_SIZES[page.size];
+  const pad = 2;
+  const boxes = page.objects.filter((o) => holes.has(o.id)).map((o) => objBounds(project, o));
+  const lines = [...lineIds].map((id) => routes.get(id)).filter((r): r is ResolvedRoute => !!r);
+  const labels = lines.flatMap((r) => labelBoxes(r).map((lb) => lb.box));
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <mask id="view-veil">
+          <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" />
+          {[...boxes, ...labels].map((b, i) => (
+            <rect key={i} x={b.x - pad} y={b.y - pad} width={b.w + pad * 2} height={b.h + pad * 2} fill="#000" />
+          ))}
+        </mask>
+        <mask id="view-lines">
+          <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" />
+          {labels.map((b, i) => (
+            <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill="#000" />
+          ))}
+        </mask>
+      </defs>
+      <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" fillOpacity={0.68} mask="url(#view-veil)" />
+      <g mask="url(#view-lines)">
+        {lines.map((r) => (
+          <g key={r.conn.id}>
+            <path d={polyD(r.pts)} fill="none" stroke="#f97316" strokeOpacity={0.3} strokeWidth={7 / z} strokeLinejoin="round" />
+            <path d={polyD(r.pts)} fill="none" stroke="#ea580c" strokeWidth={Math.max(1.4, 2 / z)} strokeLinejoin="round" />
+          </g>
+        ))}
+      </g>
+      {boxes.map((b, i) => (
+        <rect key={i} x={b.x - pad} y={b.y - pad} width={b.w + pad * 2} height={b.h + pad * 2} fill="none" stroke="#ea580c" strokeOpacity={0.55} strokeWidth={1.2 / z} rx={2} />
+      ))}
+    </g>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // Overlay: hit targets + selection visuals
 
 const polyD = (pts: Pt[]) => pts.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('');
@@ -1673,8 +1865,9 @@ function Overlay(props: {
   connecting: boolean;
   elsewhere: Elsewhere;
   tailHover: Id | null;
+  viewing: boolean;
 }) {
-  const { project, page, z, selection, selectedObjs, routes, selectedPorts, hoverPort, hoverShape, connecting, elsewhere, tailHover } = props;
+  const { project, page, z, selection, selectedObjs, routes, selectedPorts, hoverPort, hoverShape, connecting, elsewhere, tailHover, viewing } = props;
   const hs = 6 / z;
   const sw = 1 / z;
   const segHit = (id: Id, a: Pt, b: Pt, i: number, fixed: boolean, cursor?: string) =>
@@ -1691,7 +1884,7 @@ function Overlay(props: {
         y2={b.y}
         stroke="transparent"
         strokeWidth={8 / z}
-        style={{ cursor: cursor ?? 'pointer' }}
+        style={{ cursor: viewing ? 'pointer' : cursor ?? 'pointer' }}
       />
     );
   return (
@@ -1716,7 +1909,7 @@ function Overlay(props: {
       })}
       {/* Selected connections / snakes */}
       {[...routes.values()]
-        .filter((r) => selection.has(r.conn.id))
+        .filter((r) => selection.has(r.conn.id) && !viewing)
         .map((r) => {
           const lbs = labelBoxes(r);
           const editable = !r.legs;
@@ -1732,8 +1925,6 @@ function Overlay(props: {
                   const drag = r.curve ? { 'data-hit': 'seg', 'data-id': r.conn.id, 'data-seg': i, pointerEvents: 'all', style: { cursor: segCursor(r, i) } } : {};
                   return <rect key={i} x={(a.x + b.x) / 2 - hs / 2} y={(a.y + b.y) / 2 - hs / 2} width={hs} height={hs} fill="#fff" stroke="#2563eb" strokeWidth={sw} {...drag} />;
                 })}
-              {!r.trunk && <circle cx={r.s.x} cy={r.s.y} r={2.5 / z} fill="#2563eb" />}
-              {!r.trunk && <circle cx={r.e.x} cy={r.e.y} r={2.5 / z} fill="#2563eb" />}
               {lbs.map((lb, i) => (
                 <rect key={'l' + i} x={lb.box.x} y={lb.box.y} width={lb.box.w} height={lb.box.h} fill="none" stroke="#2563eb" strokeWidth={sw} strokeDasharray={`${2 / z} ${2 / z}`} />
               ))}
@@ -1747,7 +1938,7 @@ function Overlay(props: {
         )),
       )}
       {/* (above the line hit targets so they stay clickable) "Used elsewhere": a port of this device is connected on another page */}
-      {page.objects.map((o) => {
+      {!viewing && page.objects.map((o) => {
         if (o.kind !== 'block') return null;
         const m = elsewhere.get(o.deviceId);
         if (!m) return null;
@@ -1764,7 +1955,7 @@ function Overlay(props: {
         });
       })}
       {/* Blocks without a friendly name yet: a reminder in the footer (screen only, not printed). */}
-      {page.objects.map((o) => {
+      {!viewing && page.objects.map((o) => {
         if (o.kind !== 'block') return null;
         const { dev, def } = blockFor(project, o);
         if (!dev || !def || dev.name.trim()) return null;
@@ -1797,7 +1988,7 @@ function Overlay(props: {
         const rr = portRowRect(project, o, zone.hit.side, zone.hit.index);
         return rr && <rect key={sp.objId + sp.portId} {...rr} width={rr.w} height={rr.h} fill="rgba(37,99,235,0.18)" stroke="#2563eb" strokeWidth={sw} pointerEvents="none" />;
       })}
-      {hoverShape &&
+      {hoverShape && !viewing &&
         (() => {
           const o = page.objects.find((x) => x.id === hoverShape.id);
           if (!o) return null;
@@ -1857,7 +2048,17 @@ function Overlay(props: {
           </g>
         );
       })}
-      {selectedObjs.length === 1 && <Handles project={project} o={selectedObjs[0]} z={z} />}
+      {/* Ends of a selected line: drag one onto another port / shape / tag to move just that end. */}
+      {[...routes.values()]
+        .filter((r) => selection.has(r.conn.id) && !r.trunk && selection.size <= 4 && !viewing)
+        .map((r) =>
+          [r.s, r.e].map((q, i) => (
+            <circle key={r.conn.id + 'e' + i} data-hit="connEnd" data-id={r.conn.id} data-end={i} cx={q.x} cy={q.y} r={3.5 / z} fill="#fff" stroke="#2563eb" strokeWidth={1.2 / z} style={{ cursor: 'move' }}>
+              <title>Drag this end onto another port (or a shape / tag) to move it there — the other end and the label stay</title>
+            </circle>
+          )),
+        )}
+      {selectedObjs.length === 1 && !viewing && <Handles project={project} o={selectedObjs[0]} z={z} />}
     </g>
   );
 }
@@ -1986,6 +2187,8 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
   let commit: (v: string) => void = () => {};
   // Live update while typing (line to an open end: the stub grows to fit the label as it's typed).
   let live: ((v: string) => void) | null = null;
+  // Labelling a loose line: the labels of the other loose ends, as suggestions while typing.
+  let suggest: string[] = [];
   const liveStarted = useRef(false);
   const tr = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x * view.z + view.px, y: r.y * view.z + view.py, w: r.w * view.z, h: r.h * view.z });
 
@@ -2048,6 +2251,11 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     rect = tr({ x: at.x - 40, y: at.y - ls, w: 80, h: ls * 2 });
     initial = editing.typed ?? c.label;
     fontSize = Math.max(11, ls * 1.08 * view.z);
+    if (!r.trunk) {
+      const loose = looseEndList(s.project);
+      if (loose.some((x) => x.connId === c.id))
+        suggest = [...new Set(loose.filter((x) => x.connId !== c.id && x.label.trim()).map((x) => x.label.trim()))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
     const toOpen = !r.trunk && [c.from, c.to].some((e) => (pg.objects.find((o) => o.id === e.objId) as { open?: boolean } | undefined)?.open);
     if (toOpen)
       live = (v) => {
@@ -2110,9 +2318,19 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
       />
     );
   return (
+    <>
+    {suggest.length > 0 && (
+      <datalist id="schema-loose-labels">
+        {suggest.map((l) => (
+          <option key={l} value={l} />
+        ))}
+      </datalist>
+    )}
     <input
       ref={ref}
       className="inline-editor"
+      list={suggest.length ? 'schema-loose-labels' : undefined}
+      autoComplete="off"
       style={{ ...style, textAlign: 'center' }}
       defaultValue={initial}
       placeholder={editing.kind === 'label' ? 'Label' : 'Device name'}
@@ -2130,5 +2348,6 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
         }
       }}
     />
+    </>
   );
 }

@@ -140,7 +140,7 @@ kbd {
 }
 .toolbar .tb {
   font-size: 12px;
-  padding: 4px 6px 3px;
+  padding: 4px 4px 3px;
   min-width: 30px;
   min-height: 38px;
   display: flex;
@@ -207,7 +207,10 @@ kbd {
   gap: 4px;
   padding: 0 10px 0 2px;
   border-right: 1px solid var(--border);
-  max-width: 280px;
+  /* Fixed width: the status text ("Saving…" / "Saved 10:42") must not shift the rest of the toolbar. */
+  width: 266px;
+  flex: none;
+  box-sizing: border-box;
 }
 .toolbar .filename {
   color: var(--muted);
@@ -1321,3 +1324,201 @@ table.shortcuts td:first-child {
 table.sizes { border-collapse: collapse; margin: 2px 0 6px; }
 table.sizes th { font-weight: 600; font-size: 11px; color: var(--muted); text-align: left; padding: 2px 8px 2px 0; }
 table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
+
+/* Phase 4: cable list, loose ends */
+.cable-table-wrap {
+  overflow: auto;
+  max-height: 64vh;
+  min-width: 860px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.cable-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.cable-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  text-align: left;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.cable-table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #eef1f4;
+  white-space: nowrap;
+}
+.cable-table tbody tr {
+  cursor: pointer;
+}
+.cable-table tbody tr:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+.rev-btn {
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.rev-btn.on {
+  background: #fef3c7;
+  border-color: #d97706;
+  color: #92400e;
+}
+.loose-panel {
+  width: 470px;
+}
+.loose-title {
+  font-size: 13px;
+  padding: 0 4px;
+}
+.loose-hit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.loose-label {
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.loose-act {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 0 6px;
+  flex: none;
+}
+.autocomplete {
+  position: relative;
+}
+.autocomplete .search {
+  width: 100%;
+  box-sizing: border-box;
+}
+.ac-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  z-index: 5;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  max-height: 240px;
+  overflow: auto;
+  font-size: 12px;
+}
+.ac-head {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 4px 8px 2px;
+}
+.ac-item {
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-item.sel {
+  background: rgba(37, 99, 235, 0.12);
+}
+.view-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  background: rgba(234, 88, 12, 0.92);
+  color: #fff;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.tmode {
+  display: flex;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.tmode button {
+  border: none;
+  border-radius: 0;
+  padding: 2px 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  background: #fff;
+}
+.tmode button.active {
+  background: #2563eb;
+  color: #fff;
+  font-weight: 600;
+}
+.app.viewing .tmode button.active {
+  background: #ea580c;
+}
+.info-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #fff;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.info-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.info-chip {
+  font-size: 10.5px;
+  background: #ffedd5;
+  color: #9a3412;
+  border-radius: 3px;
+  padding: 0 5px;
+}
+.info-route {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.info-follow {
+  text-align: left;
+  font-size: 11.5px;
+}
+.info-line {
+  font-size: 12px;
+  cursor: pointer;
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+.info-line:hover {
+  background: rgba(234, 88, 12, 0.08);
+}
+.info-port {
+  font-weight: 600;
+}
+.info-tips ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pg-link {
+  padding: 0 6px;
+  margin-left: 2px;
+}
+.pg-link.cur {
+  font-weight: 700;
+}

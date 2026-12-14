@@ -1,9 +1,10 @@
 import { baseBlockScale, textSizesFor } from '../model/textSizes';
-import type { BlockDef, BlockObj, BoxObj, Bundle, Connection, ImageObj, PageObject, StrokeStyle, TagObj, TextObj, TextProps, TextualObj } from '../model/types';
+import type { BlockObj, BoxObj, Bundle, Connection, ImageObj, PageObject, StrokeStyle, TagObj, TextObj, TextProps, TextualObj } from '../model/types';
 import { setState, useStore, currentPage, type AppState } from '../state/store';
 import {
   alignLabels,
   alignSelection,
+  centreOnPage,
   bundleProblem,
   bundleSelection,
   distributeSelection,
@@ -23,6 +24,7 @@ import {
   setRotation,
   setStroke,
   setTagTarget,
+  setTagOrigin,
   unbundle,
   updateFromLibrary,
 } from '../state/actions';
@@ -33,6 +35,7 @@ import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
 import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner, offerLooseLink } from '../state/actions';
 import { blockFor, panelPartner } from '../model/blockGeometry';
+import { sameDef } from '../model/project';
 import { isBox } from '../model/geom';
 import { RackSection, RackUnitSection } from './RackProps';
 import { Icon } from './icons';
@@ -136,9 +139,9 @@ export function PropertiesPanel() {
         </div>
       )}
       {/* Arranging comes after the properties, set apart. */}
-      {nSel > 1 && (objs.length > 1 || conns.length + bundles.length > 0) && (
+      {(objs.length > 0 || (nSel > 1 && conns.length + bundles.length > 0)) && (
         <div className="section arrange-section">
-          {objs.length > 1 && <ArrangeGroup n={objs.length} />}
+          {objs.length > 0 && <ArrangeGroup n={objs.length} />}
           {conns.length + bundles.length > 0 && (
             <Group title="Arrange lines">
               {conns.length > 1 && (
@@ -190,6 +193,16 @@ function ArrangeGroup({ n }: { n: number }) {
   return (
     <Group title="Arrange">
       <div className="fieldgroup">
+        <span className="arr-label" title="The drawing area: the page without its margins and the title block">Centre on page</span>
+        <span className="seg">
+          {btn('↔ Across', 'Centre across the page (left–right)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('h'))}
+          {btn('↕ Down', 'Centre down the page (top–bottom)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('v'))}
+          {btn('Both', 'Centre on the page both ways', () => centreOnPage('both'))}
+        </span>
+      </div>
+      {n > 1 && (
+      <>
+      <div className="fieldgroup">
         <span className="arr-label">Align</span>
         <span className="seg">
           {btn('⇤', 'Align left edges', () => alignSelection('left'))}
@@ -210,6 +223,8 @@ function ArrangeGroup({ n }: { n: number }) {
         </span>
         {btn('Straighten', 'Move blocks so their lines run straight', straighten)}
       </div>
+      </>
+      )}
     </Group>
   );
 }
@@ -595,12 +610,14 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
   const patch = (fn: (t: TagObj) => void, label?: string) => patchTag(o.id, fn, label);
   // The block whose port this tag is wired to (if any).
   const pg = currentPage(s);
+  const tagLine = pg.connections.find((x) => x.from.objId === o.id || x.to.objId === o.id);
+  const lineEnd = tagLine && (tagLine.from.objId === o.id ? tagLine.to : tagLine.from);
   const portBlock = (() => {
-    const c = pg.connections.find((x) => x.from.objId === o.id || x.to.objId === o.id);
-    const other = c && (c.from.objId === o.id ? c.to : c.from);
-    const b = other && pg.objects.find((x) => x.id === other.objId);
+    const b = lineEnd && pg.objects.find((x) => x.id === lineEnd.objId);
     return b?.kind === 'block' ? b : null;
   })();
+  const originDef = portBlock ? blockFor(s.project, portBlock).def : undefined;
+  const originPort = lineEnd && 'portId' in lineEnd ? lineEnd.portId : '';
   return (
     <div className="section">
       <div className="section-title">Reference tag</div>
@@ -622,6 +639,21 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
             {[...def.left, ...def.right].map((p) => (
               <option key={p.id} value={p.id}>
                 {p.dir} · {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {portBlock && originDef && (
+        <Field label="Line from">
+          <select
+            value={originPort}
+            title="The port on this page the tag's line comes from. Choosing another moves the line and the tag there; a matching tag elsewhere then points at the new port."
+            onChange={(e) => setTagOrigin(o.id, e.target.value)}
+          >
+            {(originDef.panel ? originDef.left.map((p, i) => [p, originDef.right[i]]).flat() : [...originDef.left, ...originDef.right]).map((p) => (
+              <option key={p.id} value={p.id}>
+                {s.project.devices[portBlock.deviceId]?.name || originDef.model} · {originDef.panel ? (p.dir === 'IN' ? 'left' : 'right') : p.dir} · {p.name}
               </option>
             ))}
           </select>
@@ -1108,8 +1140,3 @@ function BundleSection({ b }: { b: Bundle }) {
   );
 }
 
-function sameDef(a: BlockDef, b: BlockDef) {
-  const ports = (d: BlockDef) => JSON.stringify([d.left, d.right].map((col) => col.map((p) => [p.name, p.signal, p.connector])));
-  const rack = (d: BlockDef) => JSON.stringify(d.rack ? [d.rack.ru, d.rack.width ?? 'full', d.rack.depth ?? 0] : null);
-  return a.manufacturer === b.manufacturer && a.model === b.model && ports(a) === ports(b) && rack(a) === rack(b);
-}

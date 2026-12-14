@@ -589,6 +589,28 @@ export function patchTag(id: Id, fn: (t: Draft<TagObj>) => void, label = 'Change
 export function setTagTarget(id: Id, target: TagObj['target']) {
   const p = getState().project;
   const dev = target && p.devices[target.deviceId];
+  const own = p.pages.find((pg) => pg.objects.some((o) => o.id === id));
+  const tag = own?.objects.find((o): o is TagObj => o.id === id && o.kind === 'tag');
+  // A paired tag pointed at another port: its partner moves to that port (with its line, label and
+  // style) instead of being replaced — when the new port's device is drawn on the partner's page.
+  const partnerPg = tag?.pairId ? p.pages.find((pg) => pg.objects.some((o) => o.id === tag.pairId)) : undefined;
+  const partner = partnerPg?.objects.find((o): o is TagObj => o.id === tag!.pairId && o.kind === 'tag');
+  const pconn = partner && partnerPg!.connections.find((c) => c.from.objId === partner.id || c.to.objId === partner.id);
+  const inst = target?.portId && partnerPg ? partnerPg.objects.find((o): o is BlockObj => o.kind === 'block' && o.deviceId === target.deviceId) : undefined;
+  if (tag && partner && pconn && inst && target?.portId && portAnchor(p, inst, target.portId)) {
+    nextLabel(`Point tag to ${dev?.name ?? ''} ${findPort(blockFor(p, inst).def!, target.portId)?.port.name ?? ''} (its matching tag moves along)`.replace(/\s+/g, ' '));
+    updateProject((d) => {
+      const t = d.pages.find((x) => x.id === own!.id)!.objects.find((o) => o.id === id);
+      if (t?.kind === 'tag') {
+        const w0 = tagSize(d as Project, t as TagObj).w;
+        t.target = target;
+        t.auto = undefined;
+        keepRightEdge(d, own!.id, t, w0);
+      }
+      moveTagLineToPort(d, p, partnerPg!.id, partner.id, inst.id, target.portId!);
+    });
+    return;
+  }
   patchTag(
     id,
     (o) => {
@@ -597,7 +619,79 @@ export function setTagTarget(id: Id, target: TagObj['target']) {
     },
     dev ? `Point tag to ${dev.name}` : 'Clear tag target',
   );
+  // A partner made by hand no longer matches: it becomes an open end (its line stays).
+  if (partner && !partner.auto)
+    updateProject((d) => {
+      const pg = d.pages.find((x) => x.id === partnerPg!.id)!;
+      const t = pg.objects.find((o) => o.id === partner.id);
+      if (t?.kind === 'tag') tagToOpenEnd(d, pg, t);
+    }, false);
   syncTagPair(id);
+}
+
+/** A tag attached by its right side grows to the left as its text changes (the line end stays put). */
+function keepRightEdge(d: D, pageId: Id, t: Draft<TagObj>, w0: number) {
+  const pg = d.pages.find((x) => x.id === pageId)!;
+  const right = pg.connections.some((c) => [c.from, c.to].some((e) => e.objId === t.id && !isPortEndpoint(e) && e.fx === 1));
+  if (right) t.x -= tagSize(d as Project, t as TagObj).w - w0;
+}
+
+/**
+ * Move the port end of a tag's line to another port (of `blockId`, on the same page) and take the
+ * tag along: shifted by as much as the port moved, or — if the new port faces the other way —
+ * placed out from it on that side like a new tag. `p` is the project before the change.
+ */
+function moveTagLineToPort(d: D, p: Project, pageId: Id, tagId: Id, blockId: Id, portId: Id) {
+  const pg0 = p.pages.find((x) => x.id === pageId)!;
+  const pg = d.pages.find((x) => x.id === pageId)!;
+  const t = pg.objects.find((o) => o.id === tagId);
+  const c = pg.connections.find((x) => x.from.objId === tagId || x.to.objId === tagId);
+  const blk = pg0.objects.find((o): o is BlockObj => o.id === blockId && o.kind === 'block');
+  if (t?.kind !== 'tag' || !c || !blk) return;
+  const portEnd = c.from.objId === tagId ? c.to : c.from;
+  const oldBlk = pg0.objects.find((o): o is BlockObj => o.id === portEnd.objId && o.kind === 'block');
+  const oldA = oldBlk && isPortEndpoint(portEnd) ? portAnchor(p, oldBlk, portEnd.portId) : null;
+  const newA = portAnchor(p, blk, portId);
+  if (!newA) return;
+  const w0 = tagSize(d as Project, t as TagObj).w;
+  if (t.height !== undefined) Object.assign(t, tagRowFit(blk.scale));
+  const left = newA.dir[0] < 0;
+  if (oldA && oldA.dir[0] === newA.dir[0]) {
+    t.x += newA.x - oldA.x;
+    t.y += newA.y - oldA.y;
+    keepRightEdge(d, pageId, t, w0);
+  } else {
+    const sz = tagSize(d as Project, t as TagObj);
+    t.x = left ? newA.x - PAIR_GAP - sz.w : newA.x + PAIR_GAP;
+    t.y = newA.y - sz.h / 2;
+  }
+  const portE = { objId: blockId, portId } as Draft<Endpoint>;
+  const tagE = { objId: tagId, fx: left ? 1 : 0, fy: 0.5 } as Draft<Endpoint>;
+  const flip = (c.from.objId === tagId) !== left;
+  c.from = left ? tagE : portE;
+  c.to = left ? portE : tagE;
+  c.bends = null;
+  if (flip && c.labelT !== null) c.labelT = 1 - c.labelT;
+}
+
+/**
+ * The port a tag's line comes from (on its own page) changes: the line and the tag move to the new
+ * port of the same block, and a paired tag elsewhere now points back at the new port. One undo step.
+ */
+export function setTagOrigin(id: Id, portId: Id) {
+  const p = getState().project;
+  const pg = currentPage();
+  const c = pg.connections.find((x) => x.from.objId === id || x.to.objId === id);
+  const portEnd = c && (c.from.objId === id ? c.to : c.from);
+  const blk = portEnd && pg.objects.find((o): o is BlockObj => o.id === portEnd.objId && o.kind === 'block');
+  if (!c || !blk || !portEnd || !isPortEndpoint(portEnd) || portEnd.portId === portId) return;
+  const port = findPort(blockFor(p, blk).def!, portId)?.port;
+  nextLabel(`Move tag to ${p.devices[blk.deviceId]?.name ?? ''} ${port?.name ?? ''}`.replace(/\s+/g, ' '));
+  const tag = pg.objects.find((o): o is TagObj => o.id === id && o.kind === 'tag');
+  updateProject((d) => {
+    moveTagLineToPort(d, p, pg.id, id, blk.id, portId);
+    if (tag?.pairId) for (const pp of d.pages) for (const o of pp.objects) if (o.id === tag.pairId && o.kind === 'tag' && o.target) o.target = { deviceId: blk.deviceId, portId };
+  });
 }
 
 const PAIR_GAP = 36;
@@ -962,8 +1056,9 @@ function endpointAlive(d: D, objs: Map<string, Draft<PageObject>>, e: Endpoint) 
   return !!def && !!findPort(def as BlockDef, e.portId);
 }
 
-export function moveObjects(ids: Id[], dx: number, dy: number, record = true) {
-  nextLabel('Nudge');
+export function moveObjects(ids: Id[], dx: number, dy: number, record: boolean | string = true) {
+  if (typeof record === 'string') nextLabel(record);
+  else nextLabel('Nudge');
   const s = getState();
   const page = currentPage(s);
   const all = withContents(s.project, page, ids);
@@ -979,7 +1074,28 @@ export function moveObjects(ids: Id[], dx: number, dy: number, record = true) {
     }
     applyCarry(pg, carry, dx, dy);
     unglueMoved(pg, set);
-  }, record);
+  }, record !== false);
+}
+
+/**
+ * Centre the selected objects (as one group) on the page's drawing area — the page minus its
+ * margins and title-block column — across ('h'), down ('v') or both.
+ */
+export function centreOnPage(axis: 'h' | 'v' | 'both') {
+  const s = getState();
+  const page = currentPage(s);
+  const objs = page.objects.filter((o) => s.selection.includes(o.id));
+  if (!objs.length) return;
+  const bs = objs.map((o) => objBounds(s.project, o));
+  const minX = Math.min(...bs.map((b) => b.x));
+  const maxX = Math.max(...bs.map((b) => b.x + b.w));
+  const minY = Math.min(...bs.map((b) => b.y));
+  const maxY = Math.max(...bs.map((b) => b.y + b.h));
+  const a = drawingArea(page.size);
+  const dx = axis === 'v' ? 0 : Math.round((a.x + a.w / 2 - (minX + maxX) / 2) * 100) / 100;
+  const dy = axis === 'h' ? 0 : Math.round((a.y + a.h / 2 - (minY + maxY) / 2) * 100) / 100;
+  if (!dx && !dy) return;
+  moveObjects(objs.map((o) => o.id), dx, dy, axis === 'h' ? 'Centre across the page' : axis === 'v' ? 'Centre down the page' : 'Centre on the page');
 }
 
 /** The given objects plus everything inside the selected containers (fully inside its frame). */
@@ -1732,6 +1848,61 @@ export function connect(from: Endpoint, to: Endpoint, opts: { record?: boolean; 
   return c.id;
 }
 
+/**
+ * Move one end of an existing line to another port / shape / tag. The line keeps its id, label,
+ * style and its other end; its route goes back to automatic. A tag at the other end that is paired
+ * follows: its partner now points at the new port. One undo step.
+ */
+export function reconnectEnd(connId: Id, end: 0 | 1, to: Endpoint): boolean {
+  const s = getState();
+  const pg = currentPage(s);
+  const c = pg.connections.find((x) => x.id === connId);
+  if (!c) return false;
+  const moving = end === 0 ? c.from : c.to;
+  const fixed = end === 0 ? c.to : c.from;
+  if (sameEndpoint(moving, to) || sameEndpoint(fixed, to)) return false;
+  if (to.objId === fixed.objId && !isPortEndpoint(to)) return false;
+  const [a, b] = orient(s.project, pg, fixed, to);
+  if (isDuplicate(pg, a, b, c.id)) {
+    toast('Those ports are already connected.', 'warn');
+    return false;
+  }
+  // Was the line's direction turned round? Then its label positions are measured from the other end.
+  const flipped = (end === 1) !== (a === fixed);
+  const warnings = connectionWarnings(s.project, pg, a, b);
+  const toObj = pg.objects.find((o) => o.id === to.objId);
+  const toBlock = toObj?.kind === 'block' && isPortEndpoint(to) ? toObj : null;
+  const oldObj = pg.objects.find((o) => o.id === moving.objId);
+  const desc = describeConnection(s.project, pg, { ...c, from: a, to: b });
+  nextLabel('Move line end: ' + desc);
+  updateProject((d) => {
+    const p = pageDraft(d);
+    const cc = p.connections.find((x) => x.id === c.id)!;
+    cc.from = a as Draft<Endpoint>;
+    cc.to = b as Draft<Endpoint>;
+    cc.bends = null;
+    if (flipped) {
+      if (cc.labelT !== null) cc.labelT = 1 - cc.labelT;
+      if (cc.labelEndsT) cc.labelEndsT = [cc.labelEndsT[1], cc.labelEndsT[0]];
+    }
+    // Left a snake's pair of objects: it's no longer one of the snake's lines.
+    if (to.objId !== moving.objId) for (const bn of p.bundles ?? []) bn.connIds = bn.connIds.filter((id) => id !== c.id);
+    pruneBundles(p);
+    // An open end the line came from has nothing left to mark.
+    if (oldObj?.kind === 'tag' && oldObj.open && !p.connections.some((x) => x.from.objId === oldObj.id || x.to.objId === oldObj.id)) p.objects = p.objects.filter((o) => o.id !== oldObj.id);
+    // The tag at the other end, if paired: its partner points back at where the line now starts.
+    const ft = p.objects.find((o) => o.id === fixed.objId);
+    if (ft?.kind === 'tag' && ft.pairId && toBlock) {
+      for (const pp of d.pages) for (const o of pp.objects) if (o.id === ft.pairId && o.kind === 'tag') o.target = { deviceId: toBlock.deviceId, portId: (to as { portId: Id }).portId };
+    }
+    spreadIfShared(p, [a, b]);
+  });
+  if (warnings.length) toast(warnings.join(' '), 'warn', 5000);
+  if (toObj?.kind === 'tag' && toObj.target?.portId && !toObj.pairId) syncTagPair(toObj.id);
+  setState({ selection: [c.id], selectedPorts: [] });
+  return true;
+}
+
 export function connectionWarnings(project: Project, page: Page, a: Endpoint, b: Endpoint): string[] {
   const pa = portInfo(project, page, a);
   const pb = portInfo(project, page, b);
@@ -1879,12 +2050,12 @@ export function describeObject(p: Project, o: PageObject) {
 }
 
 /** Replace a project definition with the current library version (by libraryId). */
-export function updateFromLibrary(defId: Id) {
+export function updateFromLibrary(defId: Id, libId?: Id) {
   const s = getState();
   const pd = s.project.blockDefs[defId];
   if (!pd) return;
   const lib =
-    s.library.find((l) => l.id === pd.libraryId) ??
+    s.library.find((l) => l.id === (libId ?? pd.libraryId)) ??
     s.library.find((l) => l.manufacturer === pd.manufacturer && l.model === pd.model);
   if (!lib) {
     toast('No matching library block found.', 'warn');
@@ -2285,7 +2456,7 @@ function rescaleBlocks(project: Project, oldPg: Page, pg: Draft<Page>, f: number
 // ---------------------------------------------------------------------------------------------
 // Loose ends with the same label: the two halves of one cable
 
-interface LooseHalf {
+export interface LooseHalf {
   pageId: Id;
   connId: Id;
   tagId: Id;
@@ -2380,4 +2551,106 @@ export function linkLooseEnds(a: LooseHalf, b: LooseHalf) {
     }
   });
   toast('Linked: each end now has a reference tag to the other.');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cable list
+
+/** List a cable the other way round (To ↔ From) in the cable list; the drawing doesn't change. */
+export function reverseCables(rows: { conns: { pageId: Id; connId: Id }[]; reversed: boolean; label: string }[]) {
+  if (!rows.length) return;
+  nextLabel(rows.length === 1 ? `Reverse cable ${rows[0].label || ''} in the cable list`.replace(/\s+/g, ' ') : `Reverse ${rows.length} cables in the cable list`);
+  updateProject((d) => {
+    for (const r of rows)
+      for (const k of r.conns) {
+        const c = d.pages.find((p) => p.id === k.pageId)?.connections.find((x) => x.id === k.connId);
+        if (c) c.listReversed = !r.reversed || undefined;
+      }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Loose ends list: tags / open ends whose connection isn't complete yet
+
+export interface LooseEntry {
+  kind: 'open' | 'unlinked' | 'nopartner';
+  pageId: Id;
+  pageIdx: number;
+  tagId: Id;
+  connId: Id | null;
+  label: string;
+  /** Where the line starts: device and port names. */
+  device: string;
+  port: string;
+  /** For open / unlinked ends: what's needed to link it with another loose end. */
+  half: LooseHalf | null;
+}
+
+/**
+ * Every loose end in the project: lines from a port to an open end, to a tag that points nowhere
+ * yet, or to a tag pointing at a port where no matching tag is drawn. In page order.
+ */
+export function looseEndList(project: Project): LooseEntry[] {
+  const out: LooseEntry[] = [];
+  project.pages.forEach((pg, pageIdx) => {
+    for (const t of pg.objects) {
+      if (t.kind !== 'tag') continue;
+      const c = pg.connections.find((x) => x.from.objId === t.id || x.to.objId === t.id) ?? null;
+      const far = c && (c.from.objId === t.id ? c.to : c.from);
+      const blk = far && pg.objects.find((o) => o.id === far.objId);
+      const portName = (() => {
+        if (blk?.kind !== 'block' || !far || !isPortEndpoint(far)) return '';
+        const def = blockFor(project, blk).def;
+        return (def && findPort(def, far.portId)?.port.name) ?? '';
+      })();
+      const device = blk?.kind === 'block' ? project.devices[blk.deviceId]?.name || blockFor(project, blk).def?.model || '' : blk ? describeObject(project, blk) : '';
+      let kind: LooseEntry['kind'] | null = null;
+      if (t.open) kind = 'open';
+      else if (!t.target) kind = 'unlinked';
+      else if (t.target.portId && !t.pairId && blk?.kind === 'block') kind = 'nopartner';
+      if (!kind) continue;
+      out.push({ kind, pageId: pg.id, pageIdx, tagId: t.id, connId: c?.id ?? null, label: c?.label ?? '', device, port: portName, half: c ? looseHalf(pg, c) : null });
+    }
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// View mode
+
+/** Lines on a page that end at a port of a block. */
+export function linesAtPort(page: Page, objId: Id, portId: Id): Connection[] {
+  return page.connections.filter((c) => [c.from, c.to].some((e) => isPortEndpoint(e) && e.objId === objId && e.portId === portId));
+}
+
+/**
+ * View mode, double-clicking a tag: go to its device's page and highlight the port it points to and
+ * the line there (the one to the matching tag if there is one), brought into view.
+ */
+export function followTag(tag: TagObj) {
+  const p = getState().project;
+  if (tag.open) {
+    toast('This is an open end: where the cable goes isn’t known yet.', 'info');
+    return;
+  }
+  const pi = tagTargetPage(p, tag);
+  if (!tag.target || pi < 0) {
+    toast('This tag doesn’t point to a device yet.', 'warn');
+    return;
+  }
+  const pg = p.pages[pi];
+  const inst = pg.objects.find((o): o is BlockObj => o.kind === 'block' && o.deviceId === tag.target!.deviceId);
+  let sel: Id[] = inst ? [inst.id] : [];
+  let ports: PortRef[] = [];
+  if (inst && tag.target.portId) {
+    const lines = linesAtPort(pg, inst.id, tag.target.portId);
+    const back = lines.filter((c) => {
+      const far = pg.objects.find((o) => o.id === (c.from.objId === inst.id ? c.to.objId : c.from.objId));
+      return far?.kind === 'tag' && (far.id === tag.pairId || far.pairId === tag.id);
+    });
+    if (lines.length) sel = (back.length ? back : lines).map((c) => c.id);
+    ports = [{ objId: inst.id, portId: tag.target.portId }];
+  }
+  setState({ pageId: pg.id, selection: sel, selectedPorts: ports });
+  if (sel[0]) window.setTimeout(() => window.dispatchEvent(new CustomEvent('schema:reveal', { detail: sel[0] })), 80);
 }
