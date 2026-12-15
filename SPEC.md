@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix 6**: (1) Block editor: once any port has a name, signal or connector, **Kind** can no longer be switched from Device to Patch panel (that rebuilt the rows and cleared them) — the select is greyed with a note; an empty block can still switch. (2) Hiding / showing rows on a block moves the tags and open ends on its ports by the same amount their port moved, so they stay level with it as the block shrinks or grows (manual line bends are left as they are). (3) Reference tags redrawn after Q-SYS's signal tags: rounded at one end, pointed at the other, the point showing the signal's way — a FROM tag points along its line into the port, a TO tag points away from its line. The tag box is a little wider to fit the point (text stays centred in the body); same shape in the PDF. Open ends keep their red slashes.
+
 **Phase 4 — fix 5**: Line up labels took the label of the line selected *first* as the one that stays put — arbitrary after a drag-select, so the top label could jump to the others. The reference is now always the **topmost** label (left / center / right) or the **leftmost** (top / middle / bottom, labels on vertical runs). (Supersedes the Phase 2 round 5/6 "first selected line" rule.)
 
 **Phase 4 — fix 4**: auto-straighten (after connecting a line) moved a shape onto another — e.g. a rectangle stacked under one already wired to the same port row was pulled up on top of it. `autoStraighten` now skips the move when the moved object would overlap an object it didn't overlap before (lines, containers and racks don't count); the line then keeps its small jog.

@@ -91,6 +91,8 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
   const [pattern, setPattern] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // A device with ports entered can't become a patch panel (that would clear its IN / OUT rows).
+  const kindLocked = !def.panel && [...def.left, ...def.right].some((p) => !!(p.name.trim() || p.signal?.trim() || p.connector?.trim()));
   const commit = (next: BlockDef) => {
     setPast((p) => [...p.slice(-100), def]);
     setFuture([]);
@@ -368,10 +370,18 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
               </label>
             </div>
             {target !== 'instance' && (
-              <div className="be-header" title="A patch panel has no IN / OUT columns: one row per port, with lines on either side">
+              <div
+                className="be-header"
+                title={
+                  kindLocked
+                    ? 'Ports have been entered: changing a device into a patch panel would clear them. Clear the IN / OUT rows first to change the kind.'
+                    : 'A patch panel has no IN / OUT columns: one row per port, with lines on either side'
+                }
+              >
                 <label>
                   Kind
                   <select
+                    disabled={kindLocked}
                     value={def.panel ? 'panel' : 'device'}
                     onChange={(e) => {
                       if (e.target.value === 'panel') commit(newPanelDef(def));
@@ -384,6 +394,7 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
                 </label>
               </div>
             )}
+            {kindLocked && <div className="muted small">Kind can't be changed once ports are entered (it would clear them).</div>}
             {target !== 'instance' && (
               <RackSizeFields rack={def.rack} onChange={(rack) => commit(fitPanelRu({ ...def, rack }))} />
             )}
