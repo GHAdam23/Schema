@@ -19,13 +19,40 @@ export function PageTabs() {
   useEffect(() => {
     scrollRef.current?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pageId, pages.length]);
+  // ‹ › arrows: shown only when the tabs don't all fit; each is greyed out at its end.
+  const [arrows, setArrows] = useState({ show: false, left: false, right: false });
+  const updateArrows = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const next = { show: max > 1, left: el.scrollLeft > 1, right: el.scrollLeft < max - 1 };
+    setArrows((a) => (a.show === next.show && a.left === next.left && a.right === next.right ? a : next));
+  };
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateArrows();
+    const ro = new ResizeObserver(updateArrows);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  const scrollBy = (dir: 1 | -1) => {
+    const el = scrollRef.current;
+    if (el) el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' });
+  };
 
   return (
     <div className="pagetabs" onClick={() => setMenu(null)}>
       {/* Only the tabs scroll sideways when there are many pages; the size picker stays put. */}
+      {arrows.show && (
+        <button className="tabarrow" title="Scroll the page tabs left" disabled={!arrows.left} onClick={() => scrollBy(-1)}>
+          ‹
+        </button>
+      )}
       <div
         className="pagetabs-scroll"
         ref={scrollRef}
+        onScroll={updateArrows}
         // No scrollbar (it covered the tabs on macOS): the wheel / trackpad scrolls the tabs sideways.
         onWheel={(e) => {
           const el = e.currentTarget;
@@ -103,6 +130,11 @@ export function PageTabs() {
       </button>
       )}
       </div>
+      {arrows.show && (
+        <button className="tabarrow" title="Scroll the page tabs right" disabled={!arrows.right} onClick={() => scrollBy(1)}>
+          ›
+        </button>
+      )}
       <div className="spacer" />
       <label className="pagesize">
         Size{' '}
