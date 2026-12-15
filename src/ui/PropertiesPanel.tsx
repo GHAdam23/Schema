@@ -26,6 +26,8 @@ import {
   setTagTarget,
   setTagOrigin,
   flipTagPair,
+  fitShapeToRows,
+  shapeRowFit,
   unbundle,
   updateFromLibrary,
 } from '../state/actions';
@@ -490,6 +492,8 @@ function LineSection({ o }: { o: LineObj }) {
 
 function ShapeSection({ o }: { o: TextualObj }) {
   const patch = (fn: (t: TextualObj) => void) => patchObjects([o.id], (t) => void (t.kind === o.kind && fn(t as TextualObj)));
+  // Only whether it can be fitted (a stable boolean for the store selector).
+  const rowFit = useStore((s) => !!shapeRowFit(s.project, currentPage(s), o.id));
   return (
     <div className="section">
       <div className="section-title">{kindName(o)}</div>
@@ -548,6 +552,14 @@ function ShapeSection({ o }: { o: TextualObj }) {
             }
           >
             {o.kind === 'ellipse' ? 'Make a circle' : 'Make a square'}
+          </button>
+        )}
+        {rowFit && (
+          <button
+            title="As tall as the block row its line comes from (or from the first to the last row, when several lines from one block arrive). Lines up with the row when it's already close; otherwise it stays where it is."
+            onClick={() => fitShapeToRows(o.id)}
+          >
+            Match row height
           </button>
         )}
       </Group>

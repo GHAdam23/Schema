@@ -29,7 +29,7 @@ import { baseBlockScale, projectTextSizes, textSizesFor } from '../model/textSiz
 import { newId } from '../model/ids';
 import { cloneDef, newPage } from '../model/project';
 import { DEFAULT_BLOCK_BORDER, DEFAULT_LINE, DEFAULT_RECT_BORDER, drawingArea } from '../model/defaults';
-import { blockFor, blockLayout, findPort, panelPartner, portAnchor } from '../model/blockGeometry';
+import { BLK, blockFor, blockLayout, findPort, panelPartner, portAnchor } from '../model/blockGeometry';
 import { LINE_H, lineBox, lineEnds } from '../model/glue';
 import { axisOf, objBounds, resolveEndpoint, resolvePageRoutes, straightenDelta, type ResolvedRoute } from '../model/routing';
 import { isBox, normDeg, rotOf } from '../model/geom';
@@ -2680,4 +2680,55 @@ export function flipTagPair(tagId: Id): boolean {
     }
   });
   return true;
+}
+
+/**
+ * Rows of blocks a rectangle / text box is wired to on its left or right side: the port anchors
+ * (page y) and the block's row height. Null when it isn't connected to a block port that way.
+ */
+export function shapeRowFit(project: Project, page: Page, id: Id): { h: number; y: number } | null {
+  const o = page.objects.find((x) => x.id === id);
+  if (!o || (o.kind !== 'rect' && o.kind !== 'text')) return null;
+  const hits: { y: number; rowH: number; fy: number; blockId: Id }[] = [];
+  for (const c of page.connections) {
+    const mine = c.from.objId === id ? c.from : c.to.objId === id ? c.to : null;
+    if (!mine || isPortEndpoint(mine) || (mine.fx !== 0 && mine.fx !== 1)) continue;
+    const other = mine === c.from ? c.to : c.from;
+    const b = page.objects.find((x) => x.id === other.objId);
+    if (b?.kind !== 'block' || !isPortEndpoint(other)) continue;
+    const a = resolveEndpoint(project, page, other);
+    if (a) hits.push({ y: a.y, rowH: BLK.rowH * b.scale, fy: mine.fy, blockId: b.id });
+  }
+  if (!hits.length) return null;
+  // One block: the first one found (lines to several blocks would ask for different rows).
+  const same = hits.filter((h) => h.blockId === hits[0].blockId);
+  const rowH = same[0].rowH;
+  const box = o as { y: number; h: number };
+  if (same.length === 1) {
+    // One row tall. Its line keeps arriving where it does now (no jump across the page) — unless
+    // that's within a row of the port, then it lines up with the row so the line runs straight.
+    const at = box.y + same[0].fy * box.h;
+    const y = Math.abs(at - same[0].y) <= rowH ? same[0].y : at;
+    return { h: rowH, y: y - same[0].fy * rowH };
+  }
+  // Several rows of the same block: from the top of the first row to the bottom of the last —
+  // lined up with them when close, otherwise that height around the shape's current middle.
+  const top = Math.min(...same.map((h) => h.y)) - rowH / 2;
+  const bottom = Math.max(...same.map((h) => h.y)) + rowH / 2;
+  const mid = box.y + box.h / 2;
+  const h = bottom - top;
+  return Math.abs(mid - (top + bottom) / 2) <= rowH ? { h, y: top } : { h, y: mid - h / 2 };
+}
+
+/** Size a rectangle / text box to the block row(s) it's wired to and line it up with them. */
+export function fitShapeToRows(id: Id) {
+  const s = getState();
+  const fit = shapeRowFit(s.project, currentPage(s), id);
+  if (!fit) return;
+  nextLabel('Match row height');
+  patchObjects([id], (t) => {
+    if (t.kind !== 'rect' && t.kind !== 'text') return;
+    t.y = Math.round(fit.y * 100) / 100;
+    t.h = Math.round(fit.h * 100) / 100;
+  });
 }
