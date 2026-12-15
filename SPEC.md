@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix 3**: rerouting a line close to its block: pressing on a port row always started a new line, even on the selected line's segment handles. Now a **selected** line's segments (and their square handles) win over the port — select the line first, then drag it; on an unselected line the port still wins, so a second line from a port stays easy. The port isn't highlighted while hovering a selected line's segment.
+
 **Phase 4 — addition**: **Match row height** for rectangles and text boxes wired to a block port on their left / right side (Position & size; `shapeRowFit` / `fitShapeToRows`): one row tall at the block's scale (`BLK.rowH × scale`), or from the first to the last row when several lines from one block arrive. It lines up with the row(s) when already within a row of them (line runs straight); otherwise it's resized where it is (the line keeps arriving at the same height) so it never jumps across the page.
 
 **Phase 4 — fix 2**: centering several objects: Center on page already moved the selection as one group; the confusion was the Align row's ↔ / ↕ (align centers / middles — every object moves onto one line), which looked like Center on page's ↔ Across / ↕ Down. Arrange now reads **Center on page as a group** (Across / Down / Both, tooltips say the layout is kept) and **Align** uses words: Lefts / Centers / Rights, Tops / Middles / Bottoms.

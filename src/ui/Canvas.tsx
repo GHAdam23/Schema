@@ -439,8 +439,10 @@ export function Canvas() {
       return;
     }
     // A press on a port row starts a new line from that port, even where an existing line leaves
-    // it (so a second line is easy to draw); the existing line is grabbed further along.
-    const portUnder = hit.hit === 'seg' ? hitPort(s.project, pg, p.x, p.y) : null;
+    // it (so a second line is easy to draw); the existing line is grabbed further along. A line
+    // that's already selected is the exception: its segments (and their square handles) win, so
+    // it can be rerouted close to the block.
+    const portUnder = hit.hit === 'seg' && !s.selection.includes(hit.id!) ? hitPort(s.project, pg, p.x, p.y) : null;
     if (hit.hit === 'seg' && !portUnder) {
       const r = routes.get(hit.id!);
       if (!r) return;
@@ -525,7 +527,10 @@ export function Canvas() {
         setHoverPort(hitPort(s.project, pg, p.x, p.y));
         setHoverShape(null);
       } else if (!editing && s.tool === 'select') {
-        const hp = hitPort(s.project, pg, p.x, p.y);
+        // Over a selected line's segment the press reroutes it: don't offer the port.
+        const seg = (e.target as Element).closest?.('[data-hit="seg"]') as HTMLElement | null;
+        const onSelLine = !!seg && s.selection.includes(seg.dataset.id ?? '');
+        const hp = onSelLine ? null : hitPort(s.project, pg, p.x, p.y);
         setHoverPort(hp);
         const z0 = viewRef.current.z;
         const dot = hp ? null : hitShapeDot(s.project, pg, p.x, p.y, 7 / z0);
