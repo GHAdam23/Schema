@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix**: page tab bar — with many pages the whole bar scrolled (size picker included) and the tab right-click menu opened inside the bar. Now only the tabs scroll (`.pagetabs-scroll`), the size picker stays at the right, and the menu is fixed to the window, opening upwards from the pointer.
+
 **Phase 4 — round 3** (all addressed): "page center" label of the horizontal guide at the left edge · tag direction is a Flip toggle instead of an Auto / TO / FROM dropdown · dark mode now darkens the page on screen too (prints stay dark on white).
 
 **Phase 4 — round 2** (all addressed): File / Export / Settings moved up in line with the toolbar buttons, View / Edit beneath them (narrower toolbar) · double-click selecting text restored (the popup was a browser extension) · light / dark mode toggle; prints stay dark on white.
