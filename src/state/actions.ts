@@ -2221,6 +2221,18 @@ export function autoStraighten(connId: string, maxJog = 24) {
   if (lines(c.to.objId) === 1) [id, dy] = [c.to.objId, -d];
   else if (lines(c.from.objId) === 1) [id, dy] = [c.from.objId, d];
   if (!id) return;
+  // Never straighten by pushing it onto something else (e.g. a shape stacked under another that's
+  // wired to the same row): then the line keeps its small jog.
+  const me = page.objects.find((x) => x.id === id);
+  if (!me) return;
+  const b0 = objBounds(s.project, me);
+  const b1 = { ...b0, y: b0.y + dy };
+  const overlaps = (a: typeof b0, o: typeof b0) => a.x < o.x + o.w - 0.5 && o.x < a.x + a.w - 0.5 && a.y < o.y + o.h - 0.5 && o.y < a.y + a.h - 0.5;
+  for (const o of page.objects) {
+    if (o.id === id || o.kind === 'line' || o.kind === 'container' || o.kind === 'rack' || o.kind === 'rackunit') continue;
+    const ob = objBounds(s.project, o);
+    if (overlaps(b1, ob) && !overlaps(b0, ob)) return;
+  }
   updateProject((dr) => {
     const o = pageDraft(dr).objects.find((x) => x.id === id);
     if (o) o.y += dy;
