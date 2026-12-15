@@ -33,7 +33,7 @@ import {
   type ResolvedRoute,
 } from '../model/routing';
 import { fromLocal, isBox, localBox, objBounds, rotatePt, rotMatrix, rotOf } from '../model/geom';
-import { pageOfObject, tagFontSize, tagText, TAG_PAD_Y } from '../model/tags';
+import { pageOfObject, tagDirection, tagFontSize, tagPointDepth, tagText } from '../model/tags';
 import { capHeightEm, fitText, measureText, onFontsChanged, wrapText } from '../text/fonts';
 import { drawRack, drawRackUnit } from './rackDraw';
 import { effectiveStyle } from '../model/signals';
@@ -72,7 +72,7 @@ export function drawObject(out: DLItem[], project: Project, o: PageObject, page:
   if (o.kind === 'block') return drawBlock(out, project, o);
   if (o.kind === 'rack') return drawRack(out, project, o, page);
   if (o.kind === 'rackunit') return drawRackUnit(out, project, o, page);
-  if (o.kind === 'tag') return drawTag(out, project, o);
+  if (o.kind === 'tag') return drawTag(out, project, o, page);
   const rot = rotOf(o);
   const dst: DLItem[] = rot ? [] : out;
   switch (o.kind) {
@@ -336,7 +336,7 @@ export function drawImage(out: DLItem[], project: Project, o: ImageObj) {
   if (o.border && o.border.width > 0) out.push({ t: 'rect', x: o.x, y: o.y, w: o.w, h: o.h, fill: null, stroke: toDLStroke(o.border) });
 }
 
-function drawTag(out: DLItem[], project: Project, o: TagObj) {
+function drawTag(out: DLItem[], project: Project, o: TagObj, page: Page | null) {
   const b = localBox(project, o);
   if (o.open) {
     // Open end: the line stops at the box edge; two bold parallel slashes mark the severed end.
@@ -348,13 +348,51 @@ function drawTag(out: DLItem[], project: Project, o: TagObj) {
     }
     return;
   }
-  out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, fill: o.fill, stroke: strokeOf(o.border) });
+  // Reference tag: rounded at one end, pointed at the other. The point shows the signal's way:
+  // a FROM tag feeds its line (point on the line's side), a TO tag receives it (point away).
+  const pg = page ?? pageOfObject(project, o.id);
+  let lineRight = true;
+  for (const c of pg?.connections ?? []) {
+    const e = [c.from, c.to].find((x) => 'fx' in x && x.objId === o.id);
+    if (e && 'fx' in e) {
+      lineRight = e.fx >= 0.5;
+      break;
+    }
+  }
+  const pointRight = tagDirection(project, o) === 'FROM' ? lineRight : !lineRight;
+  const d = Math.min(tagPointDepth(b.h), b.w / 2);
+  const r = Math.min(b.h * 0.3, (b.w - d) / 2);
+  const k = 0.5523 * r;
+  const { x, y, w, h } = b;
+  const path: PathCmd[] = pointRight
+    ? [
+        { c: 'M', x: x + r, y },
+        { c: 'L', x: x + w - d, y },
+        { c: 'L', x: x + w, y: y + h / 2 },
+        { c: 'L', x: x + w - d, y: y + h },
+        { c: 'L', x: x + r, y: y + h },
+        { c: 'C', x1: x + r - k, y1: y + h, x2: x, y2: y + h - r + k, x, y: y + h - r },
+        { c: 'L', x, y: y + r },
+        { c: 'C', x1: x, y1: y + r - k, x2: x + r - k, y2: y, x: x + r, y },
+        { c: 'Z' },
+      ]
+    : [
+        { c: 'M', x: x + d, y },
+        { c: 'L', x: x + w - r, y },
+        { c: 'C', x1: x + w - r + k, y1: y, x2: x + w, y2: y + r - k, x: x + w, y: y + r },
+        { c: 'L', x: x + w, y: y + h - r },
+        { c: 'C', x1: x + w, y1: y + h - r + k, x2: x + w - r + k, y2: y + h, x: x + w - r, y: y + h },
+        { c: 'L', x: x + d, y: y + h },
+        { c: 'L', x, y: y + h / 2 },
+        { c: 'Z' },
+      ];
+  out.push({ t: 'path', d: path, fill: o.fill, stroke: strokeOf(o.border) });
   const t = tagText(project, o);
   const fs = tagFontSize(o);
   const tw = measureText(t, 'narrow', fs);
-  const base = b.y + b.h / 2 + (fs * capHeightEm('narrow')) / 2;
-  out.push({ t: 'text', x: b.x + (b.w - tw) / 2, y: base, text: t, font: 'narrow', size: fs, color: '#000000' });
-  void TAG_PAD_Y;
+  const base = y + h / 2 + (fs * capHeightEm('narrow')) / 2;
+  const bodyX = pointRight ? x : x + d;
+  out.push({ t: 'text', x: bodyX + (w - d - tw) / 2, y: base, text: t, font: 'narrow', size: fs, color: '#000000' });
 }
 
 export const TEXT_PAD = 3;

@@ -132,12 +132,17 @@ export function openEndSize(tag: TagObj) {
   return { w: Math.round(h * 1.1 * 2) / 2, h };
 }
 
+/** How far a reference tag's pointed end reaches in from its box edge. */
+export function tagPointDepth(h: number) {
+  return Math.round(h * 0.4 * 2) / 2;
+}
+
 export function tagSize(project: Project, tag: TagObj) {
   if (tag.open) return openEndSize(tag);
   const t = tagText(project, tag);
   const fs = tagFontSize(tag);
   return {
-    w: Math.ceil(measureText(t, 'narrow', fs) + TAG_PAD_X * 2),
+    w: Math.ceil(measureText(t, 'narrow', fs) + TAG_PAD_X * 2 + tagPointDepth(tag.height ?? fs * 1.2 + TAG_PAD_Y * 2)),
     h: tag.height ?? Math.ceil((tag.fontSize * 1.2 + TAG_PAD_Y * 2) * 2) / 2,
   };
 }

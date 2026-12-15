@@ -1297,7 +1297,32 @@ export function setHiddenPorts(objId: Id, hidden: Id[]) {
     return false;
   }
   nextLabel(`${hidden.length > (o.hidden?.length ?? 0) ? 'Hide' : 'Show'} rows on ${s.project.devices[o.deviceId]?.name}`);
-  patchObjects([objId], (t) => void (t.kind === 'block' && (t.hidden = hidden.length ? hidden : undefined)));
+  // Tags / open ends on this block's ports keep their place relative to their port as rows close up.
+  const moves: { tagId: Id; dx: number; dy: number }[] = [];
+  const after = { ...o, hidden: hidden.length ? hidden : undefined } as BlockObj;
+  for (const c of page.connections) {
+    for (const [a, b] of [
+      [c.from, c.to],
+      [c.to, c.from],
+    ] as const) {
+      if (!isPortEndpoint(a) || a.objId !== objId || isPortEndpoint(b)) continue;
+      if (page.objects.find((x) => x.id === b.objId)?.kind !== 'tag') continue;
+      const a0 = portAnchor(s.project, o, a.portId);
+      const a1 = portAnchor(s.project, after, a.portId);
+      if (a0 && a1 && (a0.x !== a1.x || a0.y !== a1.y)) moves.push({ tagId: b.objId, dx: a1.x - a0.x, dy: a1.y - a0.y });
+    }
+  }
+  updateProject((d) => {
+    const pg = pageDraft(d);
+    for (const t of pg.objects) {
+      if (t.id === objId && t.kind === 'block') t.hidden = hidden.length ? hidden : undefined;
+      const m = moves.find((mv) => mv.tagId === t.id);
+      if (m) {
+        t.x = Math.round((t.x + m.dx) * 100) / 100;
+        t.y = Math.round((t.y + m.dy) * 100) / 100;
+      }
+    }
+  });
   return true;
 }
 
