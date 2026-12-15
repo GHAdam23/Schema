@@ -17,6 +17,8 @@ export function PageTabs() {
 
   return (
     <div className="pagetabs" onClick={() => setMenu(null)}>
+      {/* Only the tabs scroll sideways when there are many pages; the size picker stays put. */}
+      <div className="pagetabs-scroll">
       {pages.map((p, i) => (
         <div
           key={p.id}
@@ -87,6 +89,7 @@ export function PageTabs() {
         +
       </button>
       )}
+      </div>
       <div className="spacer" />
       <label className="pagesize">
         Size{' '}
@@ -99,7 +102,8 @@ export function PageTabs() {
         </select>
       </label>
       {menu && (
-        <div className="ctxmenu" style={{ left: menu.x, top: menu.y - 140 }}>
+        // Fixed to the window and opening upwards from the pointer, so it never sits inside the bar.
+        <div className="ctxmenu page-ctxmenu" style={{ left: menu.x, bottom: window.innerHeight - menu.y + 4 }}>
           <button onClick={() => setEditing(menu.id)}>Rename</button>
           <button onClick={() => duplicatePage(menu.id)}>Duplicate</button>
           <button

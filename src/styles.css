@@ -613,8 +613,27 @@ details.tips > summary {
   padding: 3px 6px;
   background: var(--panel);
   border-top: 1px solid var(--border);
-  overflow-x: auto;
   position: relative;
+  min-width: 0;
+}
+.pagetabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.pagetabs .spacer {
+  flex: 1 0 8px;
+}
+.pagesize {
+  flex: none;
+}
+.ctxmenu.page-ctxmenu {
+  position: fixed;
+  top: auto;
 }
 .tab {
   display: flex;
