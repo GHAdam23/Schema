@@ -33,7 +33,7 @@ import { blockFor, blockLayout, findPort, panelPartner, portAnchor } from '../mo
 import { LINE_H, lineBox, lineEnds } from '../model/glue';
 import { axisOf, objBounds, resolveEndpoint, resolvePageRoutes, straightenDelta, type ResolvedRoute } from '../model/routing';
 import { isBox, normDeg, rotOf } from '../model/geom';
-import { devicePages, openEndSize, tagRowFit, tagSize, tagTargetPage, tagText } from '../model/tags';
+import { devicePages, openEndSize, tagRowFit, tagPartner, tagSize, tagTargetPage, tagText } from '../model/tags';
 import { calloutTip, labelBox, labelBoxes, labelTAt, withLabelT, type LabelBox } from '../render/buildPage';
 import { checkpoint, currentPage, defaultLabel, dropCheckpointIfUnchanged, getState, labelLast, nextLabel, setState, toast, updateProject, type PortRef } from './store';
 import { saveLibrary } from '../io/libraryStore';
@@ -2652,4 +2652,32 @@ export function followTag(tag: TagObj) {
   }
   setState({ pageId: pg.id, selection: sel, selectedPorts: ports });
   if (sel[0]) window.setTimeout(() => window.dispatchEvent(new CustomEvent('schema:reveal', { detail: sel[0] })), 80);
+}
+
+/**
+ * Flip a paired reference tag's TO / FROM: the cable is read the other way round — both tags
+ * swap their word and the cable list lists it reversed (same as ⇄ there). Returns false for a tag
+ * with no partner (its own direction is flipped instead, by the caller).
+ */
+export function flipTagPair(tagId: Id): boolean {
+  const p = getState().project;
+  const pg = p.pages.find((x) => x.objects.some((o) => o.id === tagId));
+  const tag = pg?.objects.find((o) => o.id === tagId);
+  if (!pg || tag?.kind !== 'tag') return false;
+  const partner = tagPartner(p, tag);
+  if (!partner || partner.open) return false;
+  const ppg = p.pages.find((x) => x.objects.some((o) => o.id === partner.id))!;
+  const on = (page: Page, id: Id) => page.connections.find((c) => c.from.objId === id || c.to.objId === id);
+  const a = on(pg, tag.id);
+  const b = on(ppg, partner.id);
+  if (!a) return false;
+  const rev = !a.listReversed;
+  nextLabel(`Flip TO / FROM${a.label ? ' of ' + a.label : ''}`);
+  updateProject((d) => {
+    for (const [pid, cid] of [[pg.id, a.id], ...(b ? [[ppg.id, b.id]] : [])]) {
+      const c = d.pages.find((x) => x.id === pid)?.connections.find((x) => x.id === cid);
+      if (c) c.listReversed = rev || undefined;
+    }
+  });
+  return true;
 }

@@ -1588,3 +1588,20 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
 :root[data-theme='dark'] .toolbar .tb.active .tb-keys {
   color: #dbe7ff;
 }
+
+/* Dark mode: the page is shown dark too — its colours inverted on screen (hue kept, so signal
+   colours stay recognisable). Pictures are inverted back. PDF export is never affected. */
+:root[data-theme='dark'] .page-paper {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+:root[data-theme='dark'] .page-paper image {
+  filter: hue-rotate(180deg) invert(1);
+}
+:root[data-theme='dark'] .inline-editor {
+  background: #2a2a2a;
+  color: #eee;
+}
+:root[data-theme='dark'] .preview-box svg,
+:root[data-theme='dark'] .tagpreview {
+  filter: invert(0.9) hue-rotate(180deg);
+}

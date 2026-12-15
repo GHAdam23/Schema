@@ -1367,10 +1367,13 @@ export function Canvas() {
           </filter>
         </defs>
         <g transform={`translate(${view.px} ${view.py}) scale(${z})`}>
-          <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" filter="url(#pageShadow)" />
-          {prefs.showGrid && <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="url(#grid)" />}
-          <SvgItems items={items} assets={project.assets} />
-          {viewing && <ViewHighlight project={project} page={page} routes={routes} selection={selSet} selectedPorts={selectedPorts} z={z} />}
+          {/* The paper: in dark mode its colours are inverted on screen (CSS .page-paper); prints are unchanged. */}
+          <g className="page-paper">
+            <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" filter="url(#pageShadow)" />
+            {prefs.showGrid && <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="url(#grid)" />}
+            <SvgItems items={items} assets={project.assets} />
+            {viewing && <ViewHighlight project={project} page={page} routes={routes} selection={selSet} selectedPorts={selectedPorts} z={z} />}
+          </g>
           <Overlay
             viewing={viewing}
             project={project}
@@ -1406,7 +1409,7 @@ export function Canvas() {
               return (
                 <g key={i} pointerEvents="none">
                   <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#16a34a" strokeWidth={1 / z} strokeDasharray={`${6 / z} ${3 / z}`} />
-                  <text x={(g.x1 + g.x2) / 2 + 4 / z} y={g.y1 === g.y2 ? g.y1 - 4 / z : g.y1 + 12 / z} fontSize={10 / z} fill="#15803d" fontFamily="system-ui, sans-serif">
+                  <text x={g.x1 + 4 / z} y={g.y1 === g.y2 ? g.y1 - 4 / z : g.y1 + 12 / z} fontSize={10 / z} fill="#15803d" fontFamily="system-ui, sans-serif">
                     page center
                   </text>
                 </g>

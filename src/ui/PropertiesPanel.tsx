@@ -25,12 +25,13 @@ import {
   setStroke,
   setTagTarget,
   setTagOrigin,
+  flipTagPair,
   unbundle,
   updateFromLibrary,
 } from '../state/actions';
 import { DEFAULT_LINE } from '../model/defaults';
 import { fitTextBox, textBoxOf, textLayoutBox, titleBlockObjects } from '../render/buildPage';
-import { devicePages, tagDirection, tagRowFit, tagTargetPage, tagText } from '../model/tags';
+import { devicePages, tagDirection, tagPartner, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
 import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner, offerLooseLink } from '../state/actions';
@@ -682,14 +683,25 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
         return dirNow === 'TO' ? [hereEnd, farEnd] : [farEnd, hereEnd];
       })()}
       <div className="fieldgroup">
-        <label>
-          Direction{' '}
-          <select value={o.dir} onChange={(e) => patch((t) => (t.dir = e.target.value as TagObj['dir']))}>
-            <option value="auto">Auto (from the line)</option>
-            <option value="TO">TO</option>
-            <option value="FROM">FROM</option>
-          </select>
-        </label>
+        {(() => {
+          // Direction comes from the line (and its partner tag); Flip says the other word.
+          // A pair flips together (the cable is read the other way round, as ⇄ in the cable list).
+          const partner = tagPartner(s.project, o);
+          if (partner && !partner.open && tagLine && o.dir === 'auto' && partner.dir === 'auto')
+            return (
+              <label title="Swap TO / FROM on this tag and its matching tag (the cable list then lists this cable the other way round too).">
+                <input type="checkbox" checked={!!tagLine.listReversed} onChange={() => flipTagPair(o.id)} /> Flip TO / FROM
+              </label>
+            );
+          const autoDir = tagDirection(s.project, { ...o, dir: 'auto' });
+          const flipped = tagDirection(s.project, o) !== autoDir;
+          const flipTo: TagObj['dir'] = tagDirection(s.project, { ...o, dir: 'TO' }) !== autoDir ? 'TO' : 'FROM';
+          return (
+            <label title="The tag reads TO or FROM from the way its line is drawn. Flip swaps the word.">
+              <input type="checkbox" checked={flipped} onChange={() => patch((t) => (t.dir = flipped ? 'auto' : flipTo), flipped ? 'Tag direction from the line' : 'Flip tag direction')} /> Flip TO / FROM
+            </label>
+          );
+        })()}
         <label>
           <input type="checkbox" checked={o.showPort} onChange={(e) => patch((t) => (t.showPort = e.target.checked))} /> Show port
         </label>
