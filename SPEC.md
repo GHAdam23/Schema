@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — addition**: **Match row height** for rectangles and text boxes wired to a block port on their left / right side (Position & size; `shapeRowFit` / `fitShapeToRows`): one row tall at the block's scale (`BLK.rowH × scale`), or from the first to the last row when several lines from one block arrive. It lines up with the row(s) when already within a row of them (line runs straight); otherwise it's resized where it is (the line keeps arriving at the same height) so it never jumps across the page.
+
 **Phase 4 — fix 2**: centering several objects: Center on page already moved the selection as one group; the confusion was the Align row's ↔ / ↕ (align centers / middles — every object moves onto one line), which looked like Center on page's ↔ Across / ↕ Down. Arrange now reads **Center on page as a group** (Across / Down / Both, tooltips say the layout is kept) and **Align** uses words: Lefts / Centers / Rights, Tops / Middles / Bottoms.
 
 **Phase 4 — fix**: page tab bar — with many pages the whole bar scrolled (size picker included) and the tab right-click menu opened inside the bar. Now only the tabs scroll (`.pagetabs-scroll`), the size picker stays at the right, and the menu is fixed to the window, opening upwards from the pointer. Follow-up: the tab strip shows no scrollbar (on macOS it was drawn over the tabs); the mouse wheel / trackpad scrolls it sideways, and the current page's tab is kept in view. When the tabs don't all fit, ‹ › buttons at the strip's ends scroll it (greyed out at each end).
