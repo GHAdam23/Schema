@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix 4**: auto-straighten (after connecting a line) moved a shape onto another — e.g. a rectangle stacked under one already wired to the same port row was pulled up on top of it. `autoStraighten` now skips the move when the moved object would overlap an object it didn't overlap before (lines, containers and racks don't count); the line then keeps its small jog.
+
 **Phase 4 — fix 3**: rerouting a line close to its block: pressing on a port row always started a new line, even on the selected line's segment handles. Now a **selected** line's segments (and their square handles) win over the port — select the line first, then drag it; on an unselected line the port still wins, so a second line from a port stays easy. The port isn't highlighted while hovering a selected line's segment.
 
 **Phase 4 — addition**: **Match row height** for rectangles and text boxes wired to a block port on their left / right side (Position & size; `shapeRowFit` / `fitShapeToRows`): one row tall at the block's scale (`BLK.rowH × scale`), or from the first to the last row when several lines from one block arrive. It lines up with the row(s) when already within a row of them (line runs straight); otherwise it's resized where it is (the line keeps arriving at the same height) so it never jumps across the page.
