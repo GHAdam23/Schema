@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix 2**: centering several objects: Center on page already moved the selection as one group; the confusion was the Align row's ↔ / ↕ (align centers / middles — every object moves onto one line), which looked like Center on page's ↔ Across / ↕ Down. Arrange now reads **Center on page as a group** (Across / Down / Both, tooltips say the layout is kept) and **Align** uses words: Lefts / Centers / Rights, Tops / Middles / Bottoms.
+
 **Phase 4 — fix**: page tab bar — with many pages the whole bar scrolled (size picker included) and the tab right-click menu opened inside the bar. Now only the tabs scroll (`.pagetabs-scroll`), the size picker stays at the right, and the menu is fixed to the window, opening upwards from the pointer. Follow-up: the tab strip shows no scrollbar (on macOS it was drawn over the tabs); the mouse wheel / trackpad scrolls it sideways, and the current page's tab is kept in view. When the tabs don't all fit, ‹ › buttons at the strip's ends scroll it (greyed out at each end).
 
 **Phase 4 — round 3** (all addressed): "page center" label of the horizontal guide at the left edge · tag direction is a Flip toggle instead of an Auto / TO / FROM dropdown · dark mode now darkens the page on screen too (prints stay dark on white).

@@ -194,26 +194,31 @@ function ArrangeGroup({ n }: { n: number }) {
   return (
     <Group title="Arrange">
       <div className="fieldgroup">
-        <span className="arr-label wide" title="The drawing area: the page without its margins and the title block">Center on page</span>
+        <span className="arr-label wide" title="The drawing area: the page without its margins and the title block">
+          {n > 1 ? 'Center on page as a group' : 'Center on page'}
+        </span>
         <span className="seg">
-          {btn('↔ Across', 'Center across the page (left–right)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('h'))}
-          {btn('↕ Down', 'Center down the page (top–bottom)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('v'))}
-          {btn('Both', 'Center on the page both ways', () => centreOnPage('both'))}
+          {btn('Across', 'Center across the page (left–right)' + (n > 1 ? ' — the selection moves as one group and keeps its layout' : ''), () => centreOnPage('h'))}
+          {btn('Down', 'Center down the page (top–bottom)' + (n > 1 ? ' — the selection moves as one group and keeps its layout' : ''), () => centreOnPage('v'))}
+          {btn('Both', 'Center on the page both ways' + (n > 1 ? ' — the selection moves as one group and keeps its layout' : ''), () => centreOnPage('both'))}
         </span>
       </div>
       {n > 1 && (
       <>
       <div className="fieldgroup">
-        <span className="arr-label">Align</span>
+        <span className="arr-label" title="Lines the selected objects up with each other (each object moves)">Align</span>
         <span className="seg">
-          {btn('⇤', 'Align left edges', () => alignSelection('left'))}
-          {btn('↔', 'Align centers (horizontally)', () => alignSelection('hcenter'))}
-          {btn('⇥', 'Align right edges', () => alignSelection('right'))}
+          {btn('Lefts', 'Align left edges (each object moves)', () => alignSelection('left'))}
+          {btn('Centers', 'Line up every object on one vertical center line (each object moves)', () => alignSelection('hcenter'))}
+          {btn('Rights', 'Align right edges (each object moves)', () => alignSelection('right'))}
         </span>
+      </div>
+      <div className="fieldgroup">
+        <span className="arr-label" />
         <span className="seg">
-          {btn('⤒', 'Align top edges', () => alignSelection('top'))}
-          {btn('↕', 'Align middles (vertically)', () => alignSelection('vcenter'))}
-          {btn('⤓', 'Align bottom edges', () => alignSelection('bottom'))}
+          {btn('Tops', 'Align top edges (each object moves)', () => alignSelection('top'))}
+          {btn('Middles', 'Line up every object on one horizontal middle line (each object moves)', () => alignSelection('vcenter'))}
+          {btn('Bottoms', 'Align bottom edges (each object moves)', () => alignSelection('bottom'))}
         </span>
       </div>
       <div className="fieldgroup">
