@@ -1388,8 +1388,10 @@ export function alignLabels(mode: AlignMode) {
   // Which labels line up: lines with one label use it. A line with a label at each end uses the one
   // nearest the reference label (below); if every line has two, start labels line up with start
   // labels and end labels with end labels.
-  // Reference for centring: the label of the line selected first — it stays where it is.
-  const order = (it: Item) => s.selection.indexOf(it.r.conn.id);
+  // Reference: the topmost label (left / centre / right) or the leftmost (top / middle / bottom,
+  // labels on vertical runs) — it stays where it is. (It used to be the line selected first, which
+  // is arbitrary after a drag-select.)
+  const order = (it: Item) => (axis === 'x' ? it.lb.p.y * 1e4 + it.lb.p.x : it.lb.p.x * 1e4 + it.lb.p.y);
   const singles: Item[] = rs.filter((r) => !r.conn.labelEnds).map((r) => ({ r, idx: 0, lb: labelBox(r)! }));
   const doubles = rs.filter((r) => r.conn.labelEnds);
   const groups: Item[][] = [];
@@ -1418,8 +1420,8 @@ export function alignLabels(mode: AlignMode) {
     const hi = (i: Item) => (axis === 'x' ? i.lb.box.x + i.lb.box.w : i.lb.box.y + i.lb.box.h);
     const minV = Math.min(...items.map(lo));
     const maxV = Math.max(...items.map(hi));
-    // Reference: the label of the line selected first — it stays put; the others take its left
-    // edge, centre or right edge (top / middle / bottom for labels on vertical runs).
+    // Reference (see above) stays put; the others take its left edge, centre or right edge
+    // (top / middle / bottom for labels on vertical runs).
     const ref = [...items].sort((a, b) => order(a) - order(b))[0];
     void minV;
     void maxV;

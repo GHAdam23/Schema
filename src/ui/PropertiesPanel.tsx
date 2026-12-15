@@ -149,7 +149,7 @@ export function PropertiesPanel() {
             <Group title="Arrange lines">
               {conns.length > 1 && (
                 <div className="fieldgroup">
-                  <span title="Line the labels up with the first selected line's label">Line up labels</span>
+                  <span title="Line the labels up with the top label (the leftmost for labels on vertical runs), which stays put">Line up labels</span>
                   <div className="tgrid">
                     {(
                       [
@@ -161,7 +161,7 @@ export function PropertiesPanel() {
                         ['⤓', 'bottom', 'Bottoms in line (labels on vertical runs)'],
                       ] as const
                     ).map(([l, m, t]) => (
-                      <button key={m} title={t + ' — with the first selected line'} onClick={() => alignLabels(m)}>
+                      <button key={m} title={t + (m === 'top' || m === 'vcenter' || m === 'bottom' ? ' — with the leftmost label' : ' — with the top label')} onClick={() => alignLabels(m)}>
                         {l}
                       </button>
                     ))}
