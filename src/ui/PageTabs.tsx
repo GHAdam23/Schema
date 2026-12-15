@@ -1,5 +1,5 @@
 import { getState, setState } from '../state/store';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { addPage, deletePage, duplicatePage, movePage, renamePage, setPage, setPageSize } from '../state/actions';
 import { PAGE_SIZES } from '../model/defaults';
@@ -14,11 +14,24 @@ export function PageTabs() {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const cur = pages.find((p) => p.id === pageId) ?? pages[0];
   const viewing = useStore((s) => s.mode) === 'view';
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Keep the current page's tab in view when it changes (new page, Find, following a tag…).
+  useEffect(() => {
+    scrollRef.current?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [pageId, pages.length]);
 
   return (
     <div className="pagetabs" onClick={() => setMenu(null)}>
       {/* Only the tabs scroll sideways when there are many pages; the size picker stays put. */}
-      <div className="pagetabs-scroll">
+      <div
+        className="pagetabs-scroll"
+        ref={scrollRef}
+        // No scrollbar (it covered the tabs on macOS): the wheel / trackpad scrolls the tabs sideways.
+        onWheel={(e) => {
+          const el = e.currentTarget;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+        }}
+      >
       {pages.map((p, i) => (
         <div
           key={p.id}

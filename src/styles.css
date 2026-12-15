@@ -624,6 +624,11 @@ details.tips > summary {
   flex: 0 1 auto;
   overflow-x: auto;
   overflow-y: hidden;
+  /* Scrolled with the wheel / trackpad instead: a scrollbar here covered the tabs on macOS. */
+  scrollbar-width: none;
+}
+.pagetabs-scroll::-webkit-scrollbar {
+  display: none;
 }
 .pagetabs .spacer {
   flex: 1 0 8px;
