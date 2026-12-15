@@ -179,6 +179,7 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Library edits: offer to update the project's copies
 - [x] Tag autocomplete
 - [x] Refinements A–F (see §11 Phase 4 kickoff)
+- [x] Round 1 feedback (see §11)
 
 ## 10. Implementation notes (decisions made while building)
 
@@ -287,7 +288,11 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - **Tags follow ports** (refinement F): changing a paired tag's target port moves its partner tag (with its line) to the new port when that device has a block on the partner's page; the tag properties also have **Line from** to move the tag's own line to another port of its block (partner target updated).
 - Double-click editing of line labels works (pointer capture had made the dblclick land on the canvas — now hit-tested with `elementsFromPoint`). New page tab opens in rename with the name selected. The file-status box has a fixed width so the toolbar doesn't jump while "Saving…". The toolbar now needs ~1740 px to stay on one row.
 
+- **Round 1 (Phase 4)**: Find also searches text — text boxes, shapes, callouts, containers (a "Text" group in the results, showing the matching line). UI spelling is "center" (code names keep `centre`). The page's center lines are checked first while dragging and win over every other guide / line-straightening snap within 8 screen px, so they show on crowded pages too. Deleting a line that ends at a reference tag deletes the tag too; its partner at the far end becomes an open end (its line stays). Double-click no longer lets the browser select a word on the canvas (`mousedown` with `detail ≥ 2` is cancelled), and a text box's editor opens with the caret at the end instead of all text selected — the browser / system dictionary look-up ("No definition found") was acting on that selection. **Tag direction** (`tagDirection`): the two tags of a pair always read opposite ways — when both lines point the same way (e.g. two RJ45 ports on the same side), the hand-made tag (else the earlier page) keeps its line's direction and its partner flips; reversing the cable in the cable list (`listReversed` on both lines) flips both tags; the cable list orients tag cables by the tag's wording (TO the far device = this end is the source). **Tag properties**: two boxes in cable order — **From** then **To** — one is "this page" (the device the tag's line starts at, fixed, with its Port select = the old "Line from"), the other is the far end (Device + Port selects); then Direction, Show port, extra text, size.
+
 ## 11. Feedback log
+
+**Phase 4 — round 1** (all addressed): Find searches text boxes · "center" spelling · page center guide shows on crowded pages · deleting a cable deletes its reference tag, the far tag becomes an open end · "No definition found" popup on double-click (browser / OS look-up on the selected text — the double-click no longer selects text) · paired tags read TO on one end and FROM on the other (also between two network switch RJ45 ports), and flip with the cable list's reverse · tag properties ordered From device, then To device.
 
 **Phase 4 — kickoff** (all addressed, see §9 Phase 4 and §10 Phase 4): 1 demo project · 2 View / Edit modes (cable highlight, tag follow, search) · 3 list of loose tags with same-name highlight · 4 cable list view with reverse · 5 push library edits to the project (popup) · 6 tag autocomplete · A centre on page (guides + buttons) · B toolbar jumping during "Saving…" · C second line from a port / drag a line end to a new port · D double-click to edit line labels · E new page name selected for renaming · F reference tag follows a changed port.
 

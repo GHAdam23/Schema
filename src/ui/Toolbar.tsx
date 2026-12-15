@@ -190,7 +190,7 @@ export function Toolbar() {
         {toolBtn('select', 'cursor', 'Select', 'V', 'Select and move objects')}
         {toolBtn('pan', 'hand', 'Move', 'H', 'Move around the page by dragging (also right-drag, middle-drag, Space-drag, or drag the grey area)')}
         <Btn icon="magnet" label="Snap" sub="to grid" active={prefs.snap} title="Snap to the grid while placing and moving" onClick={() => togglePref('snap')} />
-        <Btn icon="guides" label="Guides" active={prefs.smartGuides} title="Smart guides: snap to other objects' edges, centres and port rows while moving" onClick={() => togglePref('smartGuides')} />
+        <Btn icon="guides" label="Guides" active={prefs.smartGuides} title="Smart guides: snap to other objects' edges, centers and port rows while moving" onClick={() => togglePref('smartGuides')} />
       </Section>
       <Section title="Insert" icon="plus">
         {toolBtn('text', 'text', 'Text', 'A', 'Text box: click, or drag out a box')}

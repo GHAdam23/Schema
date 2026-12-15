@@ -1522,3 +1522,14 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
 .pg-link.cur {
   font-weight: 700;
 }
+
+/* Tag properties: the device at this end (fixed — the block the tag's line starts at). */
+.tag-here {
+  display: inline-block;
+  padding: 3px 0;
+  font-weight: 600;
+}
+.arr-label.wide {
+  width: auto;
+  white-space: nowrap;
+}

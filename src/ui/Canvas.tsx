@@ -1356,6 +1356,9 @@ export function Canvas() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDoubleClick={onDoubleClick}
+        // No native word selection on a double-click (it can set off the browser's / system's
+        // dictionary look-up — "No definition found").
+        onMouseDown={(e) => e.detail >= 2 && e.preventDefault()}
         onContextMenu={(e) => e.preventDefault()}
       >
         <defs>
@@ -1407,7 +1410,7 @@ export function Canvas() {
                 <g key={i} pointerEvents="none">
                   <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke="#16a34a" strokeWidth={1 / z} strokeDasharray={`${6 / z} ${3 / z}`} />
                   <text x={(g.x1 + g.x2) / 2 + 4 / z} y={g.y1 === g.y2 ? g.y1 - 4 / z : g.y1 + 12 / z} fontSize={10 / z} fill="#15803d" fontFamily="system-ui, sans-serif">
-                    page centre
+                    page center
                   </text>
                 </g>
               );
@@ -1518,9 +1521,29 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
   let snappedX = false;
   let snappedY = false;
 
+  // 0) The page's center lines (drawing area, without the title block) pull the selection's
+  //    center first: on a crowded page the other guides must not hide them.
+  const area = drawingArea(page.size);
+  const pc = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
+  if (prefs.snap || prefs.smartGuides) {
+    const ptol = 8 / z;
+    const cx = (bx + bx2) / 2 + dx;
+    const cy = (by + by2) / 2 + dy;
+    if (Math.abs(cx - pc.x) < ptol) {
+      sdx = pc.x - (bx + bx2) / 2;
+      snappedX = true;
+      guides.push({ x1: pc.x, y1: area.y, x2: pc.x, y2: area.y + area.h, page: true });
+    }
+    if (Math.abs(cy - pc.y) < ptol) {
+      sdy = pc.y - (by + by2) / 2;
+      snappedY = true;
+      guides.push({ x1: area.x, y1: pc.y, x2: area.x + area.w, y2: pc.y, page: true });
+    }
+  }
+
   // 1) Lines attached to what's moving: snap so they come out perfectly straight. This wins
   //    over everything else and has a generous catch zone, so small jogs are never left behind.
-  if (prefs.snap || prefs.smartGuides) {
+  if (!snappedY && (prefs.snap || prefs.smartGuides)) {
     const tol = Math.max(10 / z, BLK.rowH * 0.8);
     let best: { d: number; v: number; at: number; x1: number; x2: number } | null = null;
     for (const c of page.connections) {
@@ -1562,17 +1585,10 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
     const myPortY: number[] = [];
     for (const b of bounds) if (b.o.kind === 'block') myPortY.push(...blockPortYs(project, { ...b.o, ...orig.get(b.o.id)! } as BlockObj));
 
-    // The page's centre lines (drawing area, without the title block) pull the selection's centre.
-    const area = drawingArea(page.size);
-    const pc = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
     let best: { d: number; v: number; at: number; page?: boolean } = { d: tol, v: 0, at: 0 };
     for (const mx of myX) for (const ox of xs) {
       const d = Math.abs(mx + dx - ox);
       if (d < best.d) best = { d, v: ox - mx, at: ox };
-    }
-    {
-      const d = Math.abs(myX[1] + dx - pc.x);
-      if (d < Math.max(best.d, (10 / z)) && d <= best.d + 2 / z) best = { d, v: pc.x - myX[1], at: pc.x, page: true };
     }
     const pageLineX = (x: number): Guide => ({ x1: x, y1: area.y, x2: x, y2: area.y + area.h, page: true });
     const pageLineY = (y: number): Guide => ({ x1: area.x, y1: y, x2: area.x + area.w, y2: y, page: true });
@@ -1583,7 +1599,9 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
     const guideX = (b: typeof best) => (b.page ? pageLineX(b.at) : { x1: b.at, y1: 0, x2: b.at, y2: 2000 });
     const guideY = (b: typeof best) => (b.page ? pageLineY(b.at) : { x1: 0, y1: b.at, x2: 3000, y2: b.at });
     const tolX = best.page ? Math.max(tol, 10 / z) : tol;
-    if (spX && spX.d <= best.d + 0.01 && !best.page) {
+    if (snappedX) {
+      // Already on the page's center line.
+    } else if (spX && spX.d <= best.d + 0.01 && !best.page) {
       sdx = spX.v + dx;
       snappedX = true;
       guides.push(...spX.guides);
@@ -1606,8 +1624,6 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
         const d = Math.abs(my + dy - oy);
         if (d < best.d) best = { d, v: oy - my, at: oy };
       }
-      const d = Math.abs(myY[1] + dy - pc.y);
-      if (d < Math.max(best.d, 10 / z) && d <= best.d + 2 / z) best = { d, v: pc.y - myY[1], at: pc.y, page: true };
     }
       const tolY = best.page ? Math.max(tol, 10 / z) : tol;
       const spY = spacingSnap(spaceBoxes, mvBox, false, tol);
@@ -2178,7 +2194,8 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     if (editing.typed !== undefined) {
       el.setSelectionRange(el.value.length, el.value.length);
       live?.(el.value);
-    } else el.select();
+    } else if (editing.kind === 'text') el.setSelectionRange(el.value.length, el.value.length);
+    else el.select();
   }, []);
   let rect = { x: 0, y: 0, w: 120, h: 20 };
   let initial = '';

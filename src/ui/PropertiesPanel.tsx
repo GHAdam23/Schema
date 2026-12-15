@@ -30,7 +30,7 @@ import {
 } from '../state/actions';
 import { DEFAULT_LINE } from '../model/defaults';
 import { fitTextBox, textBoxOf, textLayoutBox, titleBlockObjects } from '../render/buildPage';
-import { devicePages, tagRowFit, tagTargetPage, tagText } from '../model/tags';
+import { devicePages, tagDirection, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
 import { connSignal } from '../model/signals';
 import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner, offerLooseLink } from '../state/actions';
@@ -151,7 +151,7 @@ export function PropertiesPanel() {
                     {(
                       [
                         ['⇤', 'left', 'Left edges in line (labels on horizontal runs)'],
-                        ['↔', 'hcenter', 'Centres in line (labels on horizontal runs)'],
+                        ['↔', 'hcenter', 'Centers in line (labels on horizontal runs)'],
                         ['⇥', 'right', 'Right edges in line (labels on horizontal runs)'],
                         ['⤒', 'top', 'Tops in line (labels on vertical runs)'],
                         ['↕', 'vcenter', 'Middles in line (labels on vertical runs)'],
@@ -193,11 +193,11 @@ function ArrangeGroup({ n }: { n: number }) {
   return (
     <Group title="Arrange">
       <div className="fieldgroup">
-        <span className="arr-label" title="The drawing area: the page without its margins and the title block">Centre on page</span>
+        <span className="arr-label wide" title="The drawing area: the page without its margins and the title block">Center on page</span>
         <span className="seg">
-          {btn('↔ Across', 'Centre across the page (left–right)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('h'))}
-          {btn('↕ Down', 'Centre down the page (top–bottom)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('v'))}
-          {btn('Both', 'Centre on the page both ways', () => centreOnPage('both'))}
+          {btn('↔ Across', 'Center across the page (left–right)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('h'))}
+          {btn('↕ Down', 'Center down the page (top–bottom)' + (n > 1 ? ', moving the selection as a group' : ''), () => centreOnPage('v'))}
+          {btn('Both', 'Center on the page both ways', () => centreOnPage('both'))}
         </span>
       </div>
       {n > 1 && (
@@ -206,7 +206,7 @@ function ArrangeGroup({ n }: { n: number }) {
         <span className="arr-label">Align</span>
         <span className="seg">
           {btn('⇤', 'Align left edges', () => alignSelection('left'))}
-          {btn('↔', 'Align centres (horizontally)', () => alignSelection('hcenter'))}
+          {btn('↔', 'Align centers (horizontally)', () => alignSelection('hcenter'))}
           {btn('⇥', 'Align right edges', () => alignSelection('right'))}
         </span>
         <span className="seg">
@@ -269,7 +269,7 @@ function PageSection({ s }: { s: AppState }) {
           <b>Place blocks:</b> drag from the library (several highlighted ones come together) or double-click a library entry.
         </p>
         <p>
-          <b>Move a block:</b> drag its header, footer or centre. <b>Connect:</b> drag from a port row to another port. Drag from the dots on a text box or rectangle to connect to it.
+          <b>Move a block:</b> drag its header, footer or center. <b>Connect:</b> drag from a port row to another port. Drag from the dots on a text box or rectangle to connect to it.
         </p>
         <p>
           <b>Labels:</b> click a line and just start typing (Enter to edit an existing label); <kbd>Shift+↓</kbd> / <kbd>Shift+↑</kbd> moves on to the next line. Drag a label to slide it — it snaps in line
@@ -498,8 +498,8 @@ function ShapeSection({ o }: { o: TextualObj }) {
           <StrokeEditor value={o.border} onChange={(st) => st && setStroke([o.id], st)} />
         )}
       </Group>
-      <label className="check" title="Lines that attach to the same side are spread evenly along it (two at thirds, three at quarters, …) instead of meeting at its centre">
-        <input type="checkbox" checked={!!o.stagger} onChange={(e) => (nextLabel(e.target.checked ? 'Spread lines along the sides' : 'Lines to the side centres'), patch((t) => (t.stagger = e.target.checked)))} /> Spread lines along each side
+      <label className="check" title="Lines that attach to the same side are spread evenly along it (two at thirds, three at quarters, …) instead of meeting at its center">
+        <input type="checkbox" checked={!!o.stagger} onChange={(e) => (nextLabel(e.target.checked ? 'Spread lines along the sides' : 'Lines to the side centers'), patch((t) => (t.stagger = e.target.checked)))} /> Spread lines along each side
       </label>
       <Group title="Fill">
         <FillEditor label={o.kind === 'container' ? 'Frame' : 'Colour'} value={o.fill} onChange={(f) => patch((t) => (t.fill = f))} />
@@ -530,7 +530,7 @@ function ShapeSection({ o }: { o: TextualObj }) {
         <Geometry o={o} />
         {(o.kind === 'ellipse' || o.kind === 'rect') && o.w !== o.h && (
           <button
-            title="Make the width and height equal (keeps the centre). Tip: hold Shift while dragging out a new shape."
+            title="Make the width and height equal (keeps the center). Tip: hold Shift while dragging out a new shape."
             onClick={() =>
               patchObjects([o.id], (t) => {
                 if (t.kind !== 'ellipse' && t.kind !== 'rect') return;
@@ -622,43 +622,65 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
     <div className="section">
       <div className="section-title">Reference tag</div>
       <div className="tagpreview">{tagText(s.project, o)}</div>
-      <Field label="Device">
-        <select value={o.target?.deviceId ?? ''} onChange={(e) => setTagTarget(o.id, e.target.value ? { deviceId: e.target.value } : null)}>
-          <option value="">— choose —</option>
-          {devices.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} (p. {devicePages(s.project, d.id).map((i) => i + 1).join(', ') || '–'})
-            </option>
-          ))}
-        </select>
-      </Field>
-      {def && (
-        <Field label="Port">
-          <select value={o.target?.portId ?? ''} onChange={(e) => setTagTarget(o.id, { deviceId: dev!.id, portId: e.target.value || undefined })}>
-            <option value="">(whole device)</option>
-            {[...def.left, ...def.right].map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.dir} · {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {portBlock && originDef && (
-        <Field label="Line from">
-          <select
-            value={originPort}
-            title="The port on this page the tag's line comes from. Choosing another moves the line and the tag there; a matching tag elsewhere then points at the new port."
-            onChange={(e) => setTagOrigin(o.id, e.target.value)}
-          >
-            {(originDef.panel ? originDef.left.map((p, i) => [p, originDef.right[i]]).flat() : [...originDef.left, ...originDef.right]).map((p) => (
-              <option key={p.id} value={p.id}>
-                {s.project.devices[portBlock.deviceId]?.name || originDef.model} · {originDef.panel ? (p.dir === 'IN' ? 'left' : 'right') : p.dir} · {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
+      {(() => {
+        // One cable, two ends: the device here (where the tag's line starts on this page) and
+        // the far device the tag points to. Listed in cable order: From first, then To.
+        const dirNow = tagDirection(s.project, o);
+        const herePage = s.project.pages.findIndex((p) => p.id === s.pageId) + 1;
+        const hereEnd = (
+          <Group key="here" title={`${dirNow === 'TO' ? 'From' : 'To'} — this page (${herePage})`}>
+            {portBlock && originDef ? (
+              <>
+                <Field label="Device">
+                  <span className="tag-here">{s.project.devices[portBlock.deviceId]?.name || originDef.model}</span>
+                </Field>
+                <Field label="Port">
+                  <select
+                    value={originPort}
+                    title="The port on this page the tag's line comes from. Choosing another moves the line and the tag there; a matching tag elsewhere then points at the new port."
+                    onChange={(e) => setTagOrigin(o.id, e.target.value)}
+                  >
+                    {(originDef.panel ? originDef.left.map((p, i) => [p, originDef.right[i]]).flat() : [...originDef.left, ...originDef.right]).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {originDef.panel ? (p.dir === 'IN' ? 'left' : 'right') : p.dir} · {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </>
+            ) : (
+              <div className="muted small">{tagLine ? 'The tag’s line doesn’t start at a device port.' : 'No line attached to this tag yet.'}</div>
+            )}
+          </Group>
+        );
+        const farEnd = (
+          <Group key="far" title={`${dirNow === 'TO' ? 'To' : 'From'} — ${pi >= 0 ? `page ${pi + 1}` : 'the far end'}`}>
+            <Field label="Device">
+              <select value={o.target?.deviceId ?? ''} onChange={(e) => setTagTarget(o.id, e.target.value ? { deviceId: e.target.value } : null)}>
+                <option value="">— choose —</option>
+                {devices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} (p. {devicePages(s.project, d.id).map((i) => i + 1).join(', ') || '–'})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {def && (
+              <Field label="Port">
+                <select value={o.target?.portId ?? ''} onChange={(e) => setTagTarget(o.id, { deviceId: dev!.id, portId: e.target.value || undefined })}>
+                  <option value="">(whole device)</option>
+                  {[...def.left, ...def.right].map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.dir} · {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+          </Group>
+        );
+        return dirNow === 'TO' ? [hereEnd, farEnd] : [farEnd, hereEnd];
+      })()}
       <div className="fieldgroup">
         <label>
           Direction{' '}
@@ -944,7 +966,7 @@ function TextFields({ o }: { o: TextualObj }) {
           {(
             [
               ['left', 'Left'],
-              ['center', 'Centre'],
+              ['center', 'Center'],
               ['right', 'Right'],
             ] as const
           ).map(([a, l]) => (

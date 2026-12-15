@@ -5,6 +5,7 @@ import type { Endpoint, Page, PageObject, Project } from './types';
 import { isPortEndpoint } from './types';
 import { blockFor, findPort } from './blockGeometry';
 import { connSignal } from './signals';
+import { tagDirection } from './tags';
 
 export interface CableEnd {
   device: string;
@@ -77,8 +78,18 @@ export function cableList(project: Project): CableRow[] {
         continue;
       }
       const signal = connSignal(project, pg, c) || from.signal || to.signal;
+      // A line to a reference tag reads the way the tag says (TO the far device = this end is the
+      // source); the tag already counts a reversal in this list.
+      const fo = pg.objects.find((o) => o.id === c.from.objId);
+      const to_ = pg.objects.find((o) => o.id === c.to.objId);
+      const tag = fo?.kind === 'tag' && to_?.kind !== 'tag' ? fo : to_?.kind === 'tag' && fo?.kind !== 'tag' ? to_ : undefined;
+      let swap = !!c.listReversed;
+      if (tag && tag.kind === 'tag' && !tag.open && tag.target) {
+        const tagIsTo = tag.id === c.to.objId;
+        swap = (tagDirection(project, tag) === 'TO') !== tagIsTo;
+      }
       const rev = !!c.listReversed;
-      rows.set(k1, { label: c.label, signal, from: rev ? to : from, to: rev ? from : to, pages: [pi + 1], conns: [{ pageId: pg.id, connId: c.id }], reversed: rev });
+      rows.set(k1, { label: c.label, signal, from: swap ? to : from, to: swap ? from : to, pages: [pi + 1], conns: [{ pageId: pg.id, connId: c.id }], reversed: rev });
     }
   });
   const out = [...rows.values()];

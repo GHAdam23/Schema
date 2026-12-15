@@ -890,11 +890,10 @@ export function deleteSelection(keepLines = true) {
     if (t.kind !== 'tag' || sel.has(t.id)) continue;
     const others = page0.connections.filter((c) => c.from.objId === t.id || c.to.objId === t.id).map((c) => (c.from.objId === t.id ? c.to.objId : c.from.objId));
     if (others.length && others.every((id) => sel.has(id))) sel.add(t.id);
-    // An open end goes with its line.
-    if (t.open) {
-      const cs = page0.connections.filter((c) => c.from.objId === t.id || c.to.objId === t.id);
-      if (cs.every((c) => sel.has(c.id))) sel.add(t.id);
-    }
+    // A reference tag or open end goes with its line (a deleted tag's partner at the far end
+    // becomes an open end below, so the other half of the cable stays, going nowhere known).
+    const cs = page0.connections.filter((c) => c.from.objId === t.id || c.to.objId === t.id);
+    if (cs.length && cs.every((c) => sel.has(c.id))) sel.add(t.id);
   }
   // Units in a deleted rack go with it.
   for (const o of page0.objects) if (o.kind === 'rackunit' && o.rackId && sel.has(o.rackId)) sel.add(o.id);
@@ -1095,7 +1094,7 @@ export function centreOnPage(axis: 'h' | 'v' | 'both') {
   const dx = axis === 'v' ? 0 : Math.round((a.x + a.w / 2 - (minX + maxX) / 2) * 100) / 100;
   const dy = axis === 'h' ? 0 : Math.round((a.y + a.h / 2 - (minY + maxY) / 2) * 100) / 100;
   if (!dx && !dy) return;
-  moveObjects(objs.map((o) => o.id), dx, dy, axis === 'h' ? 'Centre across the page' : axis === 'v' ? 'Centre down the page' : 'Centre on the page');
+  moveObjects(objs.map((o) => o.id), dx, dy, axis === 'h' ? 'Center across the page' : axis === 'v' ? 'Center down the page' : 'Center on the page');
 }
 
 /** The given objects plus everything inside the selected containers (fully inside its frame). */
