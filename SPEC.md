@@ -298,6 +298,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 
 ## 11. Feedback log
 
+**Phase 4 — fix 5**: Line up labels took the label of the line selected *first* as the one that stays put — arbitrary after a drag-select, so the top label could jump to the others. The reference is now always the **topmost** label (left / center / right) or the **leftmost** (top / middle / bottom, labels on vertical runs). (Supersedes the Phase 2 round 5/6 "first selected line" rule.)
+
 **Phase 4 — fix 4**: auto-straighten (after connecting a line) moved a shape onto another — e.g. a rectangle stacked under one already wired to the same port row was pulled up on top of it. `autoStraighten` now skips the move when the moved object would overlap an object it didn't overlap before (lines, containers and racks don't count); the line then keeps its small jog.
 
 **Phase 4 — fix 3**: rerouting a line close to its block: pressing on a port row always started a new line, even on the selected line's segment handles. Now a **selected** line's segments (and their square handles) win over the port — select the line first, then drag it; on an unselected line the port still wins, so a second line from a port stays easy. The port isn't highlighted while hovering a selected line's segment.
