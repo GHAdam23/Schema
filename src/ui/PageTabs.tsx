@@ -1,4 +1,4 @@
-import { setState } from '../state/store';
+import { getState, setState } from '../state/store';
 import { useState } from 'react';
 import { useStore } from '../state/store';
 import { addPage, deletePage, duplicatePage, movePage, renamePage, setPage, setPageSize } from '../state/actions';
@@ -13,6 +13,7 @@ export function PageTabs() {
   const [overIdx, setOverIdx] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const cur = pages.find((p) => p.id === pageId) ?? pages[0];
+  const viewing = useStore((s) => s.mode) === 'view';
 
   return (
     <div className="pagetabs" onClick={() => setMenu(null)}>
@@ -20,7 +21,7 @@ export function PageTabs() {
         <div
           key={p.id}
           className={'tab' + (p.id === cur.id ? ' active' : '') + (overIdx === i && dragIdx !== null && dragIdx !== i ? ' dropover' : '')}
-          draggable={editing !== p.id}
+          draggable={!viewing && editing !== p.id}
           onDragStart={(e) => {
             setDragIdx(i);
             e.dataTransfer.effectAllowed = 'move';
@@ -42,19 +43,22 @@ export function PageTabs() {
             setOverIdx(null);
           }}
           onClick={() => setPage(p.id)}
-          onDoubleClick={() => setEditing(p.id)}
+          onDoubleClick={() => !viewing && setEditing(p.id)}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (viewing) return;
             setPage(p.id);
             setMenu({ id: p.id, x: e.clientX, y: e.clientY });
           }}
-          title="Double-click to rename, drag to reorder, right-click for more"
+          title={viewing ? p.name : 'Double-click to rename, drag to reorder, right-click for more'}
         >
           <span className="num">{i + 1}</span>
           {editing === p.id ? (
             <input
               autoFocus
               defaultValue={p.name}
+              // The whole name is selected, so typing replaces it (e.g. a new page's "Page 9").
+              onFocus={(e) => e.target.select()}
               onBlur={(e) => {
                 renamePage(p.id, e.target.value.trim() || p.name);
                 setEditing(null);
@@ -70,13 +74,23 @@ export function PageTabs() {
           )}
         </div>
       ))}
-      <button className="tb" title="Add page" onClick={addPage}>
+      {!viewing && (
+      <button
+        className="tb"
+        title="Add page"
+        onClick={() => {
+          addPage();
+          // Straight into naming it: the default name is selected, so just type.
+          setEditing(getState().pageId);
+        }}
+      >
         +
       </button>
+      )}
       <div className="spacer" />
       <label className="pagesize">
         Size{' '}
-        <select value={cur.size} onChange={(e) => setPageSize(cur.id, e.target.value as PageSizeId)}>
+        <select disabled={viewing} value={cur.size} onChange={(e) => setPageSize(cur.id, e.target.value as PageSizeId)}>
           {Object.entries(PAGE_SIZES).map(([k, v]) => (
             <option key={k} value={k}>
               {v.label}

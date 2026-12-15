@@ -21,6 +21,15 @@ function confirmDiscard(): boolean {
 export function newProjectCmd() {
   if (!confirmDiscard()) return;
   replaceProject(newProject(getState().prefs), null, '');
+  setState({ mode: 'edit' });
+}
+
+/** Switch between editing and viewing (read-only, interactive). */
+export function setMode(mode: 'edit' | 'view') {
+  const s = getState();
+  if (s.mode === mode) return;
+  setState({ mode, tool: 'select', selectedPorts: [], selection: mode === 'view' ? [] : s.selection });
+  void writeAutosave();
 }
 
 export async function openProjectCmd() {
@@ -32,7 +41,8 @@ export async function openProjectCmd() {
       const p = deserializeProject(new Uint8Array(await f.arrayBuffer()));
       replaceProject(p, h, f.name);
       repairSameTagPairs();
-      setState({ dirty: false, savedAt: f.lastModified ? new Date(f.lastModified).toISOString() : null });
+      // A project opened from a file starts in View mode (switch to Edit to change it).
+      setState({ dirty: false, savedAt: f.lastModified ? new Date(f.lastModified).toISOString() : null, mode: 'view' });
       // Ask for write access now, so changes are saved into the file as you work.
       await connectFile(true);
     } else {
@@ -44,11 +54,12 @@ export async function openProjectCmd() {
         if (!f) return;
         replaceProject(deserializeProject(new Uint8Array(await f.arrayBuffer())), null, f.name);
         repairSameTagPairs();
+        setState({ mode: 'view' });
       };
       inp.click();
       return;
     }
-    toast('Project opened.');
+    toast('Project opened in View mode — click a cable to follow it, double-click a tag to go to its other end. Edit (top left) to make changes.', 'info', 7000);
   } catch (e) {
     if ((e as DOMException).name !== 'AbortError') toast('Could not open project: ' + (e as Error).message, 'error', 6000);
   }
@@ -162,6 +173,7 @@ interface AutosaveRecord {
   dirty: boolean;
   savedAt?: string | null;
   at: string;
+  mode?: 'edit' | 'view';
 }
 
 export interface BackupRecord {
@@ -178,7 +190,7 @@ const BACKUP_INTERVAL_MS = 5 * 60 * 1000;
 
 async function writeAutosave() {
   const s = getState();
-  const rec: AutosaveRecord = { project: s.project, fileName: s.fileName, handle: s.fileHandle, dirty: s.dirty, savedAt: s.savedAt, at: new Date().toISOString() };
+  const rec: AutosaveRecord = { project: s.project, fileName: s.fileName, handle: s.fileHandle, dirty: s.dirty, savedAt: s.savedAt, at: new Date().toISOString(), mode: s.mode };
   try {
     await idbSet(AUTOSAVE_KEY, rec);
   } catch (e) {
@@ -210,7 +222,7 @@ export function restoreBackup(b: BackupRecord) {
   if (!confirmDiscard()) return;
   replaceProject(deserializeProject(b.bytes), null, '');
   repairSameTagPairs();
-  setState({ dirty: true });
+  setState({ dirty: true, mode: 'edit' });
   toast(`Restored backup from ${new Date(b.at).toLocaleString()}. Use Save As to keep it.`);
 }
 
@@ -229,7 +241,7 @@ export async function initAutosave() {
     if (rec?.project) {
       replaceProject(rec.project, rec.handle ?? null, rec.fileName ?? '');
       repairSameTagPairs();
-      setState({ dirty: rec.dirty, savedAt: rec.savedAt ?? null });
+      setState({ dirty: rec.dirty, savedAt: rec.savedAt ?? null, mode: rec.mode ?? 'edit' });
       await connectFile(false);
     }
     const backups = await listBackups();
@@ -299,4 +311,18 @@ function scheduleFileWrite(ms = 2000) {
       toast('Could not save into ' + st.fileName + ' — the project is only in the browser. Click the red status to save again.', 'error', 7000);
     }
   }, ms);
+}
+
+/** File → Open demo project: an example project showing how one can be laid out (opens in View mode). */
+export async function openDemoCmd() {
+  if (!confirmDiscard()) return;
+  try {
+    const { buildDemoProject } = await import('./demoProject');
+    buildDemoProject();
+    setState({ mode: 'view', dirty: false });
+    toast('Demo project opened in View mode: click a cable to follow it, double-click a tag to jump to its other end. Switch to Edit to look at how it’s built.', 'info', 9000);
+  } catch (e) {
+    console.error(e);
+    toast('Could not build the demo project: ' + (e as Error).message, 'error', 6000);
+  }
 }

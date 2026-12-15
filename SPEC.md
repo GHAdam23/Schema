@@ -159,6 +159,8 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
   - [x] Side view of the same rack from the depth data.
   - [x] Rack units are the same project devices as on the schematics.
 - [x] Round 1 feedback (see §11)
+- [x] Round 2 feedback (see §11): toolbar mode toggle moved, dark mode
+- [x] Round 3 feedback (see §11): page-center label, tag Flip toggle, dark page on screen
 - [x] Round 2 feedback (see §11)
 - [x] Round 3 feedback (see §11)
 - [x] Round 4 feedback (see §11): open (unknown) line ends, patch panels
@@ -170,6 +172,16 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - [x] Round 7 feedback (see §11): project / page default text sizes (line labels, blocks, new text), 9 pt default
 - [x] Round 6 feedback (see §11): Dup +1 letters, editor cancel warning, full autosave to file + status, equal-spacing guides, O shortcut + growing open-end stubs, spread lines on shape sides, block fill
 - [ ] Open: cable list as a printable PDF page; UI friction review with the designer (ongoing).
+
+**Phase 4** — first cut implemented (awaiting test feedback)
+- [x] Demo project (File ▾ → Open demo project)
+- [x] View mode (read-only, interactive) and Edit mode
+- [x] Loose ends list (open ends / tags without a far end)
+- [x] Cable list view before export, with per-cable direction reverse
+- [x] Library edits: offer to update the project's copies
+- [x] Tag autocomplete
+- [x] Refinements A–F (see §11 Phase 4 kickoff)
+- [x] Round 1 feedback (see §11)
 
 ## 10. Implementation notes (decisions made while building)
 
@@ -266,7 +278,33 @@ Owner/designer: Adam Rollin. Target: Chrome / Edge (desktop). Landscape pages on
 - **Not rack-mountable gear in the block editor** (round 2): “Mounting” = not set / rack-mount (U, width, depth) / not rack-mountable (W, H, D in inches).
 - Dev hook `window.__schema` also exposes `cableListCsv` and `rackActions` for smoke tests.
 
+### Phase 4 (decisions made while building)
+- **Modes** (`AppState.mode: 'edit' | 'view'`, `state/fileOps.ts` `setMode`): a compact **View / Edit** toggle sits under the file name next to File / Export / Settings. A project opened from a file (and the demo) starts in **View**; New project and restoring a backup start in Edit; autosave remembers the mode. View mode: no edits of any kind (keys, paste, drag, page rename / reorder, page size all disabled; Ctrl+Z says it's View mode), Library panel hidden, Info panel instead of Properties, toolbar shows only File menus + **Browse** (Find, Loose ends, Cables) + View; an orange "View mode" badge on the canvas. Click a cable (line or label) → the whole cable is highlighted between its devices (the rest of the page is veiled white, the cable and its end objects stay full strength, orange halo) and the Info panel shows label, signal, From / To with "Follow to page N" for tag ends. Click a port → its lines and port details; click a block → device info (pages it's on, its cables). Shift-click adds. Dragging pans. Double-click a reference tag → its partner's page, with the line at the matching port and the port highlighted (`followTag`). Find works as before.
+- **Demo project** (`state/demoProject.ts`, built through the normal actions so it always matches the current model; loaded with a dynamic import): "Demo — Grace Chapel AV", two tabloid pages (Video & network; Audio & rack) with cameras, switcher, display, encoder, network switch, an 8-port patch panel, stage box, mixer, speakers, an 8-line snake, paired reference tags across pages (port and device-only), an open end, container, text, callout, thought bubble, rectangle (OFE), ellipse, an arrow, a 12U rack elevation of the same devices, and full title block info.
+- **Loose ends list** (toolbar Loose ends → **List**, or Browse → Loose ends; `looseEndList` in actions): every open end, tag with no far end and tag whose partner is missing, across pages. Rows with the same label are coloured alike ("Same names only" filter); click a row to go there; in Edit mode **Link pair** (two loose ends with one label → paired tags) and **Add far tag**.
+- **Cable list** (Export ▾ → Cable list…) opens a dialog first: filterable table, click a row to go to the cable, **⇄** per row lists that cable the other way round (`Connection.listReversed` — the drawing doesn't change), Export CSV… from there.
+- **Library push** (`projectCopiesOf` in model/project.ts): saving a library block that's used in the open project (same library id, or same manufacturer / model) asks "Update N devices in the project / Keep the project as it is". Update = the existing "Use library version" path (ports matched by name, lost connections listed in History).
+- **Tag autocomplete**: the tag target dialog's search box suggests, while typing, loose ends with matching labels / devices / ports and other tags' text; ↑/↓ + Enter (Enter alone takes the first) or click. Picking a loose end links both halves as a tag pair. The inline label editor of a loose line offers the other loose ends' labels as a datalist.
+- **Centre on page**: Properties → Arrange (now shown for one object too) has Centre on page ↔ Across / ↕ Down / Both (drawing area inside the border, left of the title block). Dragging shows green dashed "page centre" guides and snaps the selection's centre to the drawing-area centre.
+- **Line ends** (refinement C): pressing on a port starts a new line even when a line already leaves it (the port wins over the line under it). A selected line shows round end handles; dragging one onto another port / shape side / tag moves only that end (label, route of the other end and paired tag kept; `reconnectEnd`).
+- **Tags follow ports** (refinement F): changing a paired tag's target port moves its partner tag (with its line) to the new port when that device has a block on the partner's page; the tag properties also have **Line from** to move the tag's own line to another port of its block (partner target updated).
+- Double-click editing of line labels works (pointer capture had made the dblclick land on the canvas — now hit-tested with `elementsFromPoint`). New page tab opens in rename with the name selected. The file-status box has a fixed width so the toolbar doesn't jump while "Saving…". The toolbar now needs ~1740 px to stay on one row.
+
+- **Round 1 (Phase 4)**: Find also searches text — text boxes, shapes, callouts, containers (a "Text" group in the results, showing the matching line). UI spelling is "center" (code names keep `centre`). The page's center lines are checked first while dragging and win over every other guide / line-straightening snap within 8 screen px, so they show on crowded pages too. Deleting a line that ends at a reference tag deletes the tag too; its partner at the far end becomes an open end (its line stays). (The "No definition found" popup turned out to be a dictionary browser extension; round 2 put the double-click text selection back as it was.) **Tag direction** (`tagDirection`): the two tags of a pair always read opposite ways — when both lines point the same way (e.g. two RJ45 ports on the same side), the hand-made tag (else the earlier page) keeps its line's direction and its partner flips; reversing the cable in the cable list (`listReversed` on both lines) flips both tags; the cable list orients tag cables by the tag's wording (TO the far device = this end is the source). **Tag properties**: two boxes in cable order — **From** then **To** — one is "this page" (the device the tag's line starts at, fixed, with its Port select = the old "Line from"), the other is the far end (Device + Port selects); then Direction, Show port, extra text, size.
+
+- **Round 2 (Phase 4)**: toolbar file column = file status (on the section-caption row), **File / Export / Settings** in line with the top of the toolbar buttons, the **View / Edit** toggle full-width beneath them; column 214 px (status text shortened to "Browser only · save"), so the toolbar fits in one row from ~1690 px. **Dark mode** (`Prefs.theme`, Settings ▾ → Dark mode / Light mode, remembered; `:root[data-theme='dark']`): all app colours are CSS variables (`--surface`, `--surface-2`, `--line-soft`, `--canvas-bg`, …) with a dark set; native controls follow via `color-scheme`. Round 3: the page is dark on screen too — the paper group (`.page-paper`: page, grid, drawing, View-mode highlight) gets `filter: invert(0.9) hue-rotate(180deg)` (white → near-black, black → light grey, hues kept so signal colours stay recognisable); pictures are inverted back (slightly dimmed); the block editor preview and tag preview get the same filter. Selection / guides / handles are outside the paper group and keep their true colours. PDF export and prints never change.
+
+- **Round 3 (Phase 4)**: the horizontal page-center guide's "page center" label sits at the left edge of the drawing area (the vertical one's stays at the top). Tag **Direction** dropdown (Auto / TO / FROM) replaced by a **Flip TO / FROM** checkbox: for a paired tag it flips the whole cable (`flipTagPair` toggles `listReversed` on both lines — the same as ⇄ in the cable list, so both tags and the list swap together); for a tag without a partner it stores the opposite of the automatic direction in `dir` (unchecked = `auto`). `dir` values TO / FROM from older files still work.
+
 ## 11. Feedback log
+
+**Phase 4 — round 3** (all addressed): "page center" label of the horizontal guide at the left edge · tag direction is a Flip toggle instead of an Auto / TO / FROM dropdown · dark mode now darkens the page on screen too (prints stay dark on white).
+
+**Phase 4 — round 2** (all addressed): File / Export / Settings moved up in line with the toolbar buttons, View / Edit beneath them (narrower toolbar) · double-click selecting text restored (the popup was a browser extension) · light / dark mode toggle; prints stay dark on white.
+
+**Phase 4 — round 1** (all addressed): Find searches text boxes · "center" spelling · page center guide shows on crowded pages · deleting a cable deletes its reference tag, the far tag becomes an open end · "No definition found" popup on double-click (browser / OS look-up on the selected text — the double-click no longer selects text) · paired tags read TO on one end and FROM on the other (also between two network switch RJ45 ports), and flip with the cable list's reverse · tag properties ordered From device, then To device.
+
+**Phase 4 — kickoff** (all addressed, see §9 Phase 4 and §10 Phase 4): 1 demo project · 2 View / Edit modes (cable highlight, tag follow, search) · 3 list of loose tags with same-name highlight · 4 cable list view with reverse · 5 push library edits to the project (popup) · 6 tag autocomplete · A centre on page (guides + buttons) · B toolbar jumping during "Saving…" · C second line from a port / drag a line end to a new port · D double-click to edit line labels · E new page name selected for renaming · F reference tag follows a changed port.
 
 **Phase 3 — round 11** (all addressed): Dup +1 (and Fill down +1) in the patch panel editor (§3) · vertical text direction in shapes (§5) · a callout's pointer tip (or any handle / object) off the page can be grabbed again — pressing there no longer always pans.
 

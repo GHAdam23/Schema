@@ -1,20 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getState, nextLabel, redo, setState, toast, undo, updateProject, useStore } from '../state/store';
 import { savePrefs, type Prefs } from '../state/prefs';
 import { fileToImageAsset, pickFile, download } from '../io/files';
 import { newId } from '../model/ids';
 import { exportPdfCmd, listBackups, restoreBackup, downloadBackup, type BackupRecord } from '../state/fileOps';
 import { DEFAULT_SIGNAL_TYPES, PAGE_SIZES } from '../model/defaults';
-import type { PageSizeId, SignalStyle, TagObj } from '../model/types';
+import type { PageSizeId, Project, SignalStyle, TagObj } from '../model/types';
 import { SIGNAL_COLOR_SUGGESTIONS } from '../model/signals';
 import { ColorSwatch } from './controls';
 import { ProjectSettingsBody } from './ProjectSettings';
-import { setTagTarget } from '../state/actions';
-import { devicePages } from '../model/tags';
+import { linkLooseEnds, looseEndList, setTagTarget, type LooseHalf } from '../state/actions';
+import { devicePages, tagText } from '../model/tags';
 
 const close = () => setState({ modal: null });
 
-function Modal({ title, children, buttons, wide, onClose = close }: { title: string; children: React.ReactNode; buttons: React.ReactNode; wide?: boolean; onClose?: () => void }) {
+export function Modal({ title, children, buttons, wide, onClose = close }: { title: string; children: React.ReactNode; buttons: React.ReactNode; wide?: boolean; onClose?: () => void }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -555,6 +555,8 @@ export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isN
   const [q, setQ] = useState('');
   const [devId, setDevId] = useState(tag?.target?.deviceId ?? '');
   const [portId, setPortId] = useState(tag?.target?.portId ?? '');
+  const [sugIdx, setSugIdx] = useState(-1);
+  const [sugOpen, setSugOpen] = useState(true);
   const cancel = () => {
     close();
     if (isNew || fromOpen) undo(); // removes the new tag (and its line) again / back to an open end
@@ -562,6 +564,15 @@ export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isN
   const ok = (dev = devId, port = portId) => {
     close();
     if (dev) setTagTarget(objId, { deviceId: dev, portId: port || undefined });
+  };
+  // Other tags in the project matching what's typed: loose ends (by their line label) and tags.
+  const suggestions = useMemo(() => tagSuggestions(project, objId, q), [project, objId, q]);
+  const pick = (sg: TagSuggestion) => {
+    close();
+    const mine = looseEndList(getState().project).find((e) => e.tagId === objId)?.half;
+    // Two loose halves: link them both ways. Otherwise point this tag where the suggestion leads.
+    if (sg.half && mine) linkLooseEnds(mine, sg.half);
+    else setTagTarget(objId, sg.target);
   };
   if (!tag) return null;
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -571,6 +582,7 @@ export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isN
     .sort((a, b) => a.d.name.localeCompare(b.d.name, undefined, { numeric: true }));
   const sel = devId ? project.devices[devId] : undefined;
   const def = sel && project.blockDefs[sel.defId];
+  const showSug = sugOpen && q.trim() !== '' && suggestions.length > 0;
   return (
     <Modal
       title="Reference tag — where does this line go?"
@@ -586,16 +598,49 @@ export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isN
       }
     >
       <div className="form">
-        <input
-          autoFocus
-          className="search"
-          placeholder="Search devices…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && devices.length) ok(devices[0].d.id, '');
-          }}
-        />
+        <div className="autocomplete">
+          <input
+            autoFocus
+            className="search"
+            placeholder="Search devices — or type a tag / cable label to match it…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSugIdx(-1);
+              setSugOpen(true);
+            }}
+            onBlur={() => window.setTimeout(() => setSugOpen(false), 150)}
+            onFocus={() => setSugOpen(true)}
+            onKeyDown={(e) => {
+              if (showSug && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                const n = suggestions.length;
+                setSugIdx((i) => (e.key === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n));
+                return;
+              }
+              if (e.key === 'Escape' && showSug) {
+                e.stopPropagation();
+                setSugOpen(false);
+                return;
+              }
+              if (e.key === 'Enter') {
+                if (showSug && sugIdx >= 0) pick(suggestions[sugIdx]);
+                else if (devices.length) ok(devices[0].d.id, '');
+                else if (showSug && suggestions.length) pick(suggestions[0]);
+              }
+            }}
+          />
+          {showSug && (
+            <div className="ac-pop">
+              <div className="ac-head">Matching tags in this project</div>
+              {suggestions.map((sg, i) => (
+                <div key={sg.key} className={'ac-item' + (i === sugIdx ? ' sel' : '')} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(sg)} onMouseEnter={() => setSugIdx(i)}>
+                  <b>{sg.title}</b> <span className="muted">{sg.detail}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="quicklist devpick">
           {devices.map(({ d, def: df, pages }) => (
             <div key={d.id} className={'quickitem' + (d.id === devId ? ' sel' : '')} onClick={() => (setDevId(d.id), setPortId(''))} onDoubleClick={() => ok(d.id, '')}>
@@ -617,8 +662,56 @@ export function TagTargetDialog({ objId, isNew, fromOpen }: { objId: string; isN
             </select>
           </label>
         )}
-        <div className="muted small">The tag reads TO/FROM (page) NAME and keeps itself up to date when pages move or devices are renamed.</div>
+        <div className="muted small">
+          The tag reads TO/FROM (page) NAME and keeps itself up to date when pages move or devices are renamed. Picking a matching loose end links the two ends with tags pointing at each other.
+        </div>
       </div>
     </Modal>
   );
+}
+
+interface TagSuggestion {
+  key: string;
+  title: string;
+  detail: string;
+  /** Where this tag would point. */
+  target: { deviceId: string; portId?: string };
+  /** A loose end: link both ways. */
+  half?: LooseHalf;
+}
+
+/** Tags and loose ends elsewhere in the project whose label / text / device / port match the words typed. */
+function tagSuggestions(project: Project, selfId: string, q: string): TagSuggestion[] {
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  const match = (t: string) => terms.every((w) => t.toLowerCase().includes(w));
+  const out: TagSuggestion[] = [];
+  // Loose ends: the line's label is the cable's name.
+  for (const e of looseEndList(project)) {
+    if (e.tagId === selfId || !e.half) continue;
+    if (!match(`${e.label} ${e.device} ${e.port}`)) continue;
+    out.push({
+      key: 'l' + e.tagId,
+      title: e.label.trim() || `${e.device} ${e.port}`,
+      detail: `loose end at ${e.device} ${e.port} · p.${e.pageIdx + 1}`,
+      target: { deviceId: e.half.deviceId, portId: e.half.portId },
+      half: e.half,
+    });
+  }
+  // Reference tags that point somewhere: this one can point to the same place.
+  const seen = new Set<string>();
+  project.pages.forEach((pg, pi) => {
+    for (const o of pg.objects) {
+      if (o.kind !== 'tag' || o.open || !o.target || o.id === selfId) continue;
+      const text = tagText(project, o);
+      const c = pg.connections.find((x) => x.from.objId === o.id || x.to.objId === o.id);
+      const label = c?.label ?? '';
+      if (!match(`${text} ${label}`)) continue;
+      const k = o.target.deviceId + ':' + (o.target.portId ?? '');
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ key: 't' + o.id, title: text.replace(/^(TO|FROM) \(\S+\) /, ''), detail: `${label ? label + ' · ' : ''}as tagged on p.${pi + 1}`, target: { ...o.target } });
+    }
+  });
+  return out.slice(0, 10);
 }

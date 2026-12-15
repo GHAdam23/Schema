@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { FindPanel } from './FindPanel';
+import { CableListDialog, LibraryPushDialog, LooseEndsPanel } from './ListPanels';
 import { Canvas } from './Canvas';
 import { Toolbar } from './Toolbar';
 import { PageTabs } from './PageTabs';
 import { LibraryPanel } from './LibraryPanel';
 import { PropertiesPanel } from './PropertiesPanel';
+import { InfoPanel } from './InfoPanel';
 import { BlockEditor } from './BlockEditor';
 import { PrefsDialog, TitleBlockDialog, ExportPdfDialog, BackupsDialog, SignalTypesDialog, SignalColorsDialog, ProjectSettingsDialog, HistoryDialog, TagTargetDialog } from './Dialogs';
 import { isMediaFile } from '../io/importMedia';
-import { currentPage, dismissToast, getState, redo, setState, undo, useStore } from '../state/store';
+import { currentPage, dismissToast, getState, redo, setState, toast, undo, useStore } from '../state/store';
 import {
   addOpenEnds,
   copySelection,
@@ -22,6 +24,7 @@ import {
   zOrder,
 } from '../state/actions';
 import { importMedia, openProjectCmd, saveCmd } from '../state/fileOps';
+import { applyTheme } from '../state/prefs';
 
 let pendingTyped: { id: string; text: string; at: number } | null = null;
 /** Ctrl+V waits a moment for the paste event: an image on the clipboard is imported instead. */
@@ -33,11 +36,26 @@ export function App() {
   const dirty = useStore((s) => s.dirty);
   const fileName = useStore((s) => s.fileName);
   const projectName = useStore((s) => s.project.info.name);
+  const mode = useStore((s) => s.mode);
+  const theme = useStore((s) => s.prefs.theme);
+  useEffect(() => applyTheme(theme), [theme]);
   const [findOpen, setFindOpen] = useState(false);
+  const [looseOpen, setLooseOpen] = useState(false);
   useEffect(() => {
-    const open = () => setFindOpen(true);
+    const open = () => {
+      setLooseOpen(false);
+      setFindOpen(true);
+    };
+    const loose = () => {
+      setFindOpen(false);
+      setLooseOpen((v) => !v);
+    };
     window.addEventListener('schema:find', open);
-    return () => window.removeEventListener('schema:find', open);
+    window.addEventListener('schema:loose', loose);
+    return () => {
+      window.removeEventListener('schema:find', open);
+      window.removeEventListener('schema:loose', loose);
+    };
   }, []);
 
   useEffect(() => {
@@ -74,6 +92,18 @@ export function App() {
         return;
       }
       if (s.modal) return;
+      // View mode: nothing changes the project — only zoom, Esc and the find / browse keys.
+      if (s.mode === 'view') {
+        if (mod && (k === '0' || k === '=' || k === '+' || k === '-')) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('schema:view', { detail: k === '0' ? 'fit' : k === '-' ? 'out' : 'in' }));
+        } else if (k === 'escape') setState({ selection: [], selectedPorts: [] });
+        else if (mod && (k === 'z' || k === 'y')) {
+          e.preventDefault();
+          toast('View mode: switch to Edit (top left) to make changes.', 'info');
+        }
+        return;
+      }
       // Single selected line / text / rectangle / block: type (lines) or Enter to edit in place.
       if (s.selection.length === 1 && !mod && !e.altKey) {
         const pg = currentPage(s);
@@ -167,7 +197,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest?.('input, textarea, [contenteditable=true]') || getState().modal) return;
+      if (t.closest?.('input, textarea, [contenteditable=true]') || getState().modal || getState().mode === 'view') return;
       const files = [...(e.clipboardData?.files ?? [])].filter(isMediaFile);
       if (!files.length) return;
       e.preventDefault();
@@ -196,16 +226,17 @@ export function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div className={'app' + (mode === 'view' ? ' viewing' : '')}>
       <Toolbar />
       <div className="main">
-        <LibraryPanel />
+        {mode === 'edit' && <LibraryPanel />}
         <div className="center">
           {findOpen && <FindPanel onClose={() => setFindOpen(false)} />}
+          {looseOpen && <LooseEndsPanel onClose={() => setLooseOpen(false)} />}
           <Canvas />
           <PageTabs />
         </div>
-        <PropertiesPanel />
+        {mode === 'edit' ? <PropertiesPanel /> : <InfoPanel />}
       </div>
       {modal?.kind === 'blockEditor' && <BlockEditor target={modal.target} defId={modal.defId} objId={modal.objId} panel={modal.panel} />}
       {modal?.kind === 'prefs' && <PrefsDialog />}
@@ -216,6 +247,8 @@ export function App() {
       {modal?.kind === 'signalColors' && <SignalColorsDialog />}
       {modal?.kind === 'projectSettings' && <ProjectSettingsDialog />}
       {modal?.kind === 'history' && <HistoryDialog />}
+      {modal?.kind === 'libraryPush' && <LibraryPushDialog libId={modal.libId} defIds={modal.defIds} />}
+      {modal?.kind === 'cableList' && <CableListDialog />}
       {modal?.kind === 'tagTarget' && <TagTargetDialog key={modal.objId} objId={modal.objId} isNew={modal.isNew} fromOpen={modal.fromOpen} />}
       <div className="toasts">
         {toasts.map((t) => (

@@ -309,6 +309,8 @@ export interface Connection {
   labelEnds?: boolean;
   /** With labelEnds: positions of the start / end label (0..1 of length); null = automatic, near that end. */
   labelEndsT?: [number | null, number | null];
+  /** Cable list: list this cable To → From (the drawing is unchanged). */
+  listReversed?: boolean;
 }
 
 /**

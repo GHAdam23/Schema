@@ -7,7 +7,8 @@ import { blockLayout } from '../model/blockGeometry';
 import { drawObject } from '../render/buildPage';
 import type { DLItem } from '../render/displayList';
 import { SvgItems } from '../render/SvgRender';
-import { setState, toast, useStore } from '../state/store';
+import { getState, setState, toast, useStore } from '../state/store';
+import { projectCopiesOf } from '../model/project';
 import { saveInstanceDef, saveProjectDef, upsertLibraryDef } from '../state/actions';
 import { blockFor } from '../model/blockGeometry';
 
@@ -137,8 +138,15 @@ export function BlockEditor({ target, defId, objId, panel }: { target: 'library'
           left: def.left.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('left') })),
           right: def.right.filter((p) => p.name || p.signal || p.connector).map((p) => ({ ...p, dir: colDir('right') })),
         };
-    if (target === 'library') upsertLibraryDef(clean);
-    else if (target === 'instance') {
+    if (target === 'library') {
+      upsertLibraryDef(clean);
+      // Devices in the open project use this block: offer to bring them up to date.
+      const copies = projectCopiesOf(getState().project, clean, initial);
+      if (copies.length) {
+        setState({ modal: { kind: 'libraryPush', libId: clean.id, defIds: copies.map((d) => d.id) } });
+        return;
+      }
+    } else if (target === 'instance') {
       const lost = saveInstanceDef(objId!, clean);
       if (lost.length) toast(`${lost.length} connection(s) removed because their ports were deleted — see History for details.`, 'warn', 8000);
     } else {

@@ -3,10 +3,10 @@ import { currentPage, nextLabel, redo, setState, undo, updateProject, useStore }
 import { clearLabels, numberLines } from '../state/actions';
 import { DEFAULT_AUTO_LABEL, formatLabel } from '../model/signals';
 import { NumberField } from './controls';
-import { exportCableListCmd, exportEquipmentListCmd, importMedia, newProjectCmd, openProjectCmd, saveCmd, syncFileCmd } from '../state/fileOps';
+import { exportEquipmentListCmd, importMedia, newProjectCmd, openDemoCmd, openProjectCmd, saveCmd, setMode, syncFileCmd } from '../state/fileOps';
 import { pickFile } from '../io/files';
 import { MEDIA_ACCEPT } from '../io/importMedia';
-import { savePrefs } from '../state/prefs';
+import { applyTheme, savePrefs } from '../state/prefs';
 import { getState } from '../state/store';
 import type { Tool } from '../state/store';
 import { Icon, type IconName } from './icons';
@@ -90,6 +90,13 @@ function setLooseEnd(v: 'tag' | 'open') {
   setState({ prefs: p });
 }
 
+function toggleTheme() {
+  const p = { ...getState().prefs, theme: getState().prefs.theme === 'dark' ? ('light' as const) : ('dark' as const) };
+  savePrefs(p);
+  applyTheme(p.theme);
+  setState({ prefs: p });
+}
+
 function togglePref(k: 'snap' | 'showGrid' | 'smartGuides') {
   const p = { ...getState().prefs, [k]: !getState().prefs[k] };
   savePrefs(p);
@@ -104,6 +111,8 @@ export function Toolbar() {
   const page = useStore((s) => currentPage(s));
   const project = useStore((s) => s.project);
   const prefs = useStore((s) => s.prefs);
+  const mode = useStore((s) => s.mode);
+  const viewing = mode === 'view';
 
   const sel = new Set(selection);
   const lineIds = page.connections.filter((c) => sel.has(c.id)).map((c) => c.id);
@@ -125,6 +134,7 @@ export function Toolbar() {
             items={[
               ['New', '', newProjectCmd],
               ['Open…', 'Ctrl+O', () => void openProjectCmd()],
+              ['Open demo project', 'example', () => void openDemoCmd()],
               null,
               ['Save', 'Ctrl+S', () => void saveCmd()],
               ['Save As…', 'Ctrl+Shift+S', () => void saveCmd(true)],
@@ -137,22 +147,50 @@ export function Toolbar() {
               ['PDF…', '', () => setState({ modal: { kind: 'exportPdf' } })],
               null,
               ['Equipment list (CSV)', '', () => void exportEquipmentListCmd()],
-              ['Cable list (CSV)', '', () => void exportCableListCmd()],
+              ['Cable list…', 'check, reverse, CSV', () => setState({ modal: { kind: 'cableList' } })],
             ]}
           />
           <Menu
             label="Settings"
             icon="gear"
-            items={[
-              ['Project settings…', 'signals, text sizes, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
-              ['Title block…', '', () => setState({ modal: { kind: 'titleBlock' } })],
-              null,
-              ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
-              ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
-            ]}
+            items={
+              viewing
+                ? [
+                    ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
+                    ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
+                    null,
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
+                  ]
+                : [
+                    ['Project settings…', 'signals, text sizes, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
+                    ['Title block…', '', () => setState({ modal: { kind: 'titleBlock' } })],
+                    null,
+                    ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
+                    ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
+                    null,
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
+                  ]
+            }
           />
         </div>
+        <div className="tmode" title="View: read-only — click a cable to follow it, double-click a tag to go to its other end. Edit: change the project.">
+          <button className={viewing ? 'active' : ''} onClick={() => setMode('view')}>
+            View
+          </button>
+          <button className={!viewing ? 'active' : ''} onClick={() => setMode('edit')}>
+            Edit
+          </button>
+        </div>
       </div>
+      {viewing && (
+        <Section title="Browse" icon="zoom">
+          <Btn icon="zoom" label="Find" keys="Ctrl+F" title="Find devices (friendly name, manufacturer, model) and cable labels on every page" onClick={() => window.dispatchEvent(new CustomEvent('schema:find'))} />
+          <Btn icon="list" label="Loose ends" title="Tags and open ends whose connection isn't complete yet; ones with the same line label are highlighted" onClick={() => window.dispatchEvent(new CustomEvent('schema:loose'))} />
+          <Btn icon="cables" label="Cables" title="The cable list: check it, turn cables round, export it" onClick={() => setState({ modal: { kind: 'cableList' } })} />
+        </Section>
+      )}
+      {!viewing && (
+      <>
       <Section title="Edit" icon="edit">
         <Btn icon="undo" label="Undo" keys="Ctrl+Z" title="Undo" onClick={undo} disabled={!canUndo} />
         <Btn icon="redo" label="Redo" keys="Ctrl+Y" title="Redo" onClick={redo} disabled={!canRedo} />
@@ -163,7 +201,7 @@ export function Toolbar() {
         {toolBtn('select', 'cursor', 'Select', 'V', 'Select and move objects')}
         {toolBtn('pan', 'hand', 'Move', 'H', 'Move around the page by dragging (also right-drag, middle-drag, Space-drag, or drag the grey area)')}
         <Btn icon="magnet" label="Snap" sub="to grid" active={prefs.snap} title="Snap to the grid while placing and moving" onClick={() => togglePref('snap')} />
-        <Btn icon="guides" label="Guides" active={prefs.smartGuides} title="Smart guides: snap to other objects' edges, centres and port rows while moving" onClick={() => togglePref('smartGuides')} />
+        <Btn icon="guides" label="Guides" active={prefs.smartGuides} title="Smart guides: snap to other objects' edges, centers and port rows while moving" onClick={() => togglePref('smartGuides')} />
       </Section>
       <Section title="Insert" icon="plus">
         {toolBtn('text', 'text', 'Text', 'A', 'Text box: click, or drag out a box')}
@@ -183,7 +221,7 @@ export function Toolbar() {
           }}
         />
       </Section>
-      <Section title="Loose end" icon="severed">
+      <Section title="Loose ends" icon="severed">
         <Btn
           icon="tag"
           label="Tag"
@@ -198,7 +236,10 @@ export function Toolbar() {
           title="A line dragged from a port and let go on empty space ends in an open (severed) end: the far end isn't known yet. Drag several selected ports to give each one."
           onClick={() => setLooseEnd('open')}
         />
+        <Btn icon="list" label="List" title="Loose ends: tags and open ends whose connection isn't complete yet; ones with the same line label are highlighted" onClick={() => window.dispatchEvent(new CustomEvent('schema:loose'))} />
       </Section>
+      </>
+      )}
       <Section title="View" icon="eye">
         <Btn icon="grid" label="Grid" active={prefs.showGrid} title="Show the grid" onClick={() => togglePref('showGrid')} />
         <Btn icon="zoomOut" label="Out" keys="Ctrl+−" title="Zoom out" onClick={() => view('out')} />
@@ -206,6 +247,7 @@ export function Toolbar() {
         <Btn icon="zoom" label="100%" title="Actual size" onClick={() => view('100')} />
         <Btn icon="zoomIn" label="In" keys="Ctrl++" title="Zoom in" onClick={() => view('in')} />
       </Section>
+      {!viewing && (
       <Section title="Line labels" icon="tag" extra={<span className="tnext" title="The next label">next {formatLabel(auto, auto.next)}</span>}>
         <div className="tlabels">
           <label className="tcheck" title="Every new line gets the next label">
@@ -233,6 +275,7 @@ export function Toolbar() {
           </button>
         </div>
       </Section>
+      )}
     </div>
   );
 }
@@ -246,7 +289,7 @@ function FileStatus() {
   const savedAt = useStore((s) => s.savedAt);
   const synced = !!handle && writable;
   const time = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-  const text = synced ? (dirty ? 'Saving…' : `Saved ${time}`) : handle ? 'Browser only — click to reconnect' : 'Browser only — click to save';
+  const text = synced ? (dirty ? 'Saving…' : `Saved ${time}`) : handle ? 'Browser only · reconnect' : 'Browser only · save';
   const title = synced
     ? `Changes are saved into ${fileName} automatically.${savedAt ? ` Last saved ${new Date(savedAt).toLocaleString()}.` : ''}`
     : handle

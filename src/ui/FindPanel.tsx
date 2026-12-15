@@ -1,4 +1,5 @@
-// Find across all pages: devices (friendly name, manufacturer, model) and cables (line labels, snake labels).
+// Find across all pages: devices (friendly name, manufacturer, model), cables (line labels, snake labels)
+// and text (text boxes, shapes, callouts, containers).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setState, useStore } from '../state/store';
 import type { Project } from '../model/types';
@@ -7,7 +8,7 @@ import { unitDef } from '../model/rack';
 import { describeConnection } from '../state/actions';
 
 export interface FindHit {
-  kind: 'device' | 'cable' | 'snake';
+  kind: 'device' | 'cable' | 'snake' | 'text';
   pageId: string;
   pageIdx: number;
   id: string;
@@ -21,10 +22,13 @@ function matcher(q: string) {
   return (text: string) => terms.length > 0 && terms.every((t) => text.toLowerCase().includes(t));
 }
 
+const KIND_NAME: Record<string, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', callout: 'Callout', container: 'Container', tag: 'Reference tag' };
+
 export function findInProject(project: Project, q: string): FindHit[] {
   const match = matcher(q);
   const devices: FindHit[] = [];
   const cables: FindHit[] = [];
+  const texts: FindHit[] = [];
   project.pages.forEach((pg, pageIdx) => {
     for (const o of pg.objects) {
       if (o.kind !== 'block' && !(o.kind === 'rackunit' && o.deviceId)) continue;
@@ -35,6 +39,15 @@ export function findInProject(project: Project, q: string): FindHit[] {
       if (!match(`${dev.name} ${make}`)) continue;
       devices.push({ kind: 'device', pageId: pg.id, pageIdx, id: o.id, title: dev.name || def?.model || '(unnamed)', detail: make + (o.kind === 'rackunit' ? ' · in a rack elevation' : '') });
     }
+    for (const o of pg.objects) {
+      const text = 'text' in o && typeof o.text === 'string' ? o.text.trim() : '';
+      if (!text || !match(text)) continue;
+      // Show the line that matches (or the first line), shortened.
+      const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+      const line = lines.find((l) => match(l)) ?? lines[0] ?? text;
+      const title = line.length > 60 ? line.slice(0, 58) + '…' : line;
+      texts.push({ kind: 'text', pageId: pg.id, pageIdx, id: o.id, title, detail: KIND_NAME[o.kind] ?? o.kind });
+    }
     for (const c of pg.connections) {
       if (!c.label || !match(c.label)) continue;
       cables.push({ kind: 'cable', pageId: pg.id, pageIdx, id: c.id, title: c.label, detail: describeConnection(project, pg, { ...c, label: '' }) });
@@ -44,7 +57,7 @@ export function findInProject(project: Project, q: string): FindHit[] {
       cables.push({ kind: 'snake', pageId: pg.id, pageIdx, id: b.id, title: b.label, detail: `Snake of ${b.connIds.length} lines` });
     }
   });
-  return [...devices, ...cables];
+  return [...devices, ...cables, ...texts];
 }
 
 /** Go to a hit: its page, select it, and bring it into view. */
@@ -78,7 +91,8 @@ export function FindPanel({ onClose }: { onClose: () => void }) {
     goToHit(hits[k]);
   };
   const devs = hits.filter((h) => h.kind === 'device');
-  const cabs = hits.filter((h) => h.kind !== 'device');
+  const cabs = hits.filter((h) => h.kind === 'cable' || h.kind === 'snake');
+  const txts = hits.filter((h) => h.kind === 'text');
   const row = (h: FindHit) => {
     const i = hits.indexOf(h);
     const active = i === cur || (h.pageId === pageId && selection.length === 1 && selection[0] === h.id);
@@ -95,7 +109,7 @@ export function FindPanel({ onClose }: { onClose: () => void }) {
         <input
           ref={inputRef}
           className="search"
-          placeholder="Find devices (name, manufacturer, model) or cable labels…"
+          placeholder="Find devices, cable labels or text…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -122,6 +136,8 @@ export function FindPanel({ onClose }: { onClose: () => void }) {
           {devs.map(row)}
           {cabs.length > 0 && <div className="find-group">Cables ({cabs.length})</div>}
           {cabs.map(row)}
+          {txts.length > 0 && <div className="find-group">Text ({txts.length})</div>}
+          {txts.map(row)}
           {!hits.length && <div className="empty">Nothing on any page matches “{q.trim()}”.</div>}
         </div>
       )}

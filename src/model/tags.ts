@@ -54,12 +54,51 @@ export function tagTargetPage(project: Project, tag: TagObj): number {
   return pick(devicePages(project, tag.target.deviceId, true)) ?? pick(devicePages(project, tag.target.deviceId)) ?? -1;
 }
 
-/** TO / FROM: explicit, or from the line attached to the tag (tag at the line's end = TO). */
-export function tagDirection(project: Project, tag: TagObj): 'TO' | 'FROM' {
-  if (tag.dir !== 'auto') return tag.dir;
+/** The line a tag sits on (its first one). */
+function tagLine(project: Project, tag: TagObj) {
   const pg = pageOfObject(project, tag.id);
-  const c = pg?.connections.find((x) => x.from.objId === tag.id || x.to.objId === tag.id);
+  return pg?.connections.find((x) => x.from.objId === tag.id || x.to.objId === tag.id);
+}
+
+/** Direction from the tag's own line only: tag at the line's end = TO, at its start = FROM. */
+function lineDir(project: Project, tag: TagObj): 'TO' | 'FROM' {
+  const c = tagLine(project, tag);
   return c && c.from.objId === tag.id ? 'FROM' : 'TO';
+}
+
+const flip = (d: 'TO' | 'FROM'): 'TO' | 'FROM' => (d === 'TO' ? 'FROM' : 'TO');
+
+/** The tag's partner at the far end, if it still exists. */
+export function tagPartner(project: Project, tag: TagObj): TagObj | undefined {
+  if (!tag.pairId) return undefined;
+  const pg = pageOfObject(project, tag.pairId);
+  const o = pg?.objects.find((x) => x.id === tag.pairId);
+  return o?.kind === 'tag' ? o : undefined;
+}
+
+/** Which of two paired tags keeps its line's direction when both lines read the same way. */
+function leads(project: Project, a: TagObj, b: TagObj): boolean {
+  if (!!a.auto !== !!b.auto) return !a.auto; // the hand-made tag leads its automatic partner
+  const pa = project.pages.indexOf(pageOfObject(project, a.id)!);
+  const pb = project.pages.indexOf(pageOfObject(project, b.id)!);
+  return pa !== pb ? pa < pb : a.id < b.id;
+}
+
+/**
+ * TO / FROM: explicit, or from the line attached to the tag (tag at the line's end = TO). The two
+ * tags of a pair always read opposite ways (one cable: TO the far device on one page, FROM it on
+ * the other) — when both lines point the same way, the hand-made tag (or the earlier page) keeps its
+ * line's direction. A cable listed the other way round in the cable list flips both.
+ */
+export function tagDirection(project: Project, tag: TagObj): 'TO' | 'FROM' {
+  let d = tag.dir !== 'auto' ? tag.dir : lineDir(project, tag);
+  const partner = tagPartner(project, tag);
+  if (tag.dir === 'auto' && partner && !partner.open) {
+    if (partner.dir !== 'auto') d = flip(partner.dir);
+    else if (lineDir(project, partner) === d && !leads(project, tag, partner)) d = flip(d);
+  }
+  if (tagLine(project, tag)?.listReversed) d = flip(d);
+  return d;
 }
 
 export function tagText(project: Project, tag: TagObj): string {
