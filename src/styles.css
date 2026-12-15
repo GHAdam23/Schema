@@ -1629,3 +1629,12 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
 :root[data-theme='dark'] .tagpreview {
   filter: invert(0.9) hue-rotate(180deg);
 }
+/* ‹ › at the ends of the page tab strip (only when the tabs don't all fit). */
+.pagetabs .tabarrow {
+  flex: none;
+  width: 22px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 20px;
+  height: 24px;
+}
