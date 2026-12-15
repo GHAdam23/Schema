@@ -16,6 +16,8 @@ export interface Prefs {
   backupsToKeep: number;
   /** What a line dragged from a port and let go on empty space ends in: a reference tag or an open end. */
   looseEnd: 'tag' | 'open';
+  /** App colours: light (default) or dark. The page itself always stays white paper. */
+  theme: 'light' | 'dark';
 }
 
 const KEY = 'schema.prefs.v1';
@@ -34,6 +36,7 @@ export const DEFAULT_PREFS: Prefs = {
   signalTypes: DEFAULT_SIGNAL_TYPES,
   backupsToKeep: 20,
   looseEnd: 'tag',
+  theme: 'light',
 };
 
 export function loadPrefs(): Prefs {
@@ -57,4 +60,9 @@ export function savePrefs(p: Prefs) {
   } catch (e) {
     console.warn('Could not save preferences', e);
   }
+}
+
+/** Put the app's colour theme on the document (CSS: :root[data-theme='dark']). */
+export function applyTheme(theme: Prefs['theme']) {
+  document.documentElement.dataset.theme = theme;
 }

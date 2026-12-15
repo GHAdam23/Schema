@@ -1356,9 +1356,6 @@ export function Canvas() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onDoubleClick={onDoubleClick}
-        // No native word selection on a double-click (it can set off the browser's / system's
-        // dictionary look-up — "No definition found").
-        onMouseDown={(e) => e.detail >= 2 && e.preventDefault()}
         onContextMenu={(e) => e.preventDefault()}
       >
         <defs>
@@ -2194,8 +2191,7 @@ function InlineEditor({ editing, view, onDone }: { editing: Editing; view: View;
     if (editing.typed !== undefined) {
       el.setSelectionRange(el.value.length, el.value.length);
       live?.(el.value);
-    } else if (editing.kind === 'text') el.setSelectionRange(el.value.length, el.value.length);
-    else el.select();
+    } else el.select();
   }, []);
   let rect = { x: 0, y: 0, w: 120, h: 20 };
   let initial = '';

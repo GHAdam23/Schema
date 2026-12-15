@@ -24,6 +24,7 @@ import {
   zOrder,
 } from '../state/actions';
 import { importMedia, openProjectCmd, saveCmd } from '../state/fileOps';
+import { applyTheme } from '../state/prefs';
 
 let pendingTyped: { id: string; text: string; at: number } | null = null;
 /** Ctrl+V waits a moment for the paste event: an image on the clipboard is imported instead. */
@@ -36,6 +37,8 @@ export function App() {
   const fileName = useStore((s) => s.fileName);
   const projectName = useStore((s) => s.project.info.name);
   const mode = useStore((s) => s.mode);
+  const theme = useStore((s) => s.prefs.theme);
+  useEffect(() => applyTheme(theme), [theme]);
   const [findOpen, setFindOpen] = useState(false);
   const [looseOpen, setLooseOpen] = useState(false);
   useEffect(() => {

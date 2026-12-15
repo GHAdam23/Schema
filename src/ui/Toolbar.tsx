@@ -6,7 +6,7 @@ import { NumberField } from './controls';
 import { exportEquipmentListCmd, importMedia, newProjectCmd, openDemoCmd, openProjectCmd, saveCmd, setMode, syncFileCmd } from '../state/fileOps';
 import { pickFile } from '../io/files';
 import { MEDIA_ACCEPT } from '../io/importMedia';
-import { savePrefs } from '../state/prefs';
+import { applyTheme, savePrefs } from '../state/prefs';
 import { getState } from '../state/store';
 import type { Tool } from '../state/store';
 import { Icon, type IconName } from './icons';
@@ -90,6 +90,13 @@ function setLooseEnd(v: 'tag' | 'open') {
   setState({ prefs: p });
 }
 
+function toggleTheme() {
+  const p = { ...getState().prefs, theme: getState().prefs.theme === 'dark' ? ('light' as const) : ('dark' as const) };
+  savePrefs(p);
+  applyTheme(p.theme);
+  setState({ prefs: p });
+}
+
 function togglePref(k: 'snap' | 'showGrid' | 'smartGuides') {
   const p = { ...getState().prefs, [k]: !getState().prefs[k] };
   savePrefs(p);
@@ -151,6 +158,8 @@ export function Toolbar() {
                 ? [
                     ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
                     ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
+                    null,
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
                   ]
                 : [
                     ['Project settings…', 'signals, text sizes, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
@@ -158,17 +167,19 @@ export function Toolbar() {
                     null,
                     ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
                     ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
+                    null,
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
                   ]
             }
           />
-          <div className="tmode" title="View: read-only — click a cable to follow it, double-click a tag to go to its other end. Edit: change the project.">
-            <button className={viewing ? 'active' : ''} onClick={() => setMode('view')}>
-              View
-            </button>
-            <button className={!viewing ? 'active' : ''} onClick={() => setMode('edit')}>
-              Edit
-            </button>
-          </div>
+        </div>
+        <div className="tmode" title="View: read-only — click a cable to follow it, double-click a tag to go to its other end. Edit: change the project.">
+          <button className={viewing ? 'active' : ''} onClick={() => setMode('view')}>
+            View
+          </button>
+          <button className={!viewing ? 'active' : ''} onClick={() => setMode('edit')}>
+            Edit
+          </button>
         </div>
       </div>
       {viewing && (
@@ -278,7 +289,7 @@ function FileStatus() {
   const savedAt = useStore((s) => s.savedAt);
   const synced = !!handle && writable;
   const time = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-  const text = synced ? (dirty ? 'Saving…' : `Saved ${time}`) : handle ? 'Browser only — click to reconnect' : 'Browser only — click to save';
+  const text = synced ? (dirty ? 'Saving…' : `Saved ${time}`) : handle ? 'Browser only · reconnect' : 'Browser only · save';
   const title = synced
     ? `Changes are saved into ${fileName} automatically.${savedAt ? ` Last saved ${new Date(savedAt).toLocaleString()}.` : ''}`
     : handle
