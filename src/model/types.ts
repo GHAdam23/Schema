@@ -404,6 +404,26 @@ export interface Project {
   fonts?: { narrow?: CustomFont; title?: CustomFont };
   /** Default text sizes; missing = projects from before the setting (6.5 pt lines and blocks). */
   textSizes?: TextSizes;
+  /** Project notes / punch list, in list order (done ones are kept at the bottom). */
+  notes?: Note[];
+}
+
+/** What a note is about: a page, or something on it (object or line), or one port of a block. */
+export interface NoteRef {
+  pageId: Id;
+  /** Object or line id; none = the page itself. */
+  id?: Id;
+  /** With a block's id: one of its ports. */
+  portId?: Id;
+}
+
+export interface Note {
+  id: Id;
+  text: string;
+  done?: boolean;
+  refs: NoteRef[];
+  /** ISO time it was written. */
+  created: string;
 }
 
 /** An uploaded font family: asset ids of its regular and (optional) bold TTF/OTF files. */
