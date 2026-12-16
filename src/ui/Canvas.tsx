@@ -360,8 +360,18 @@ export function Canvas() {
     const s = getState();
     const pg = currentPage(s);
     const target = e.target as Element;
-    const hit = (target.closest('[data-hit]') as HTMLElement | null)?.dataset ?? {};
+    let hit = (target.closest('[data-hit]') as HTMLElement | null)?.dataset ?? {};
     const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    // A selected line's segments (and their square handles) win over whatever else lies on top of
+    // them there — another line's label or segment, a block, a shape — so it can be rerouted
+    // through a crowded spot. Its own label and end handles keep priority.
+    const ownHit = hit.id !== undefined && s.selection.includes(hit.id);
+    if (s.tool === 'select' && !ownHit && !additive && s.selection.length) {
+      const under = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((x) => (x as HTMLElement).dataset?.hit === 'seg' && s.selection.includes((x as HTMLElement).dataset.id ?? '')) as HTMLElement | undefined;
+      if (under) hit = under.dataset;
+    }
 
     if (s.tool !== 'select' && s.tool !== 'pan') {
       const x = snapV(p.x);
