@@ -2,7 +2,7 @@ import { baseBlockScale } from '../model/textSizes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockObj, Connection, Endpoint, Id, LineGlue, Page, PageObject, Project, RackAccessory, RackUnitObj, TagObj, TextualObj } from '../model/types';
 import type { Tool } from '../state/store';
-import { PAGE_SIZES, drawingArea } from '../model/defaults';
+import { drawingArea, pageDims } from '../model/pageSize';
 import { blockFor, blockSize, BLK, portAnchor, portRowRect, topH } from '../model/blockGeometry';
 import {
   autoBends,
@@ -188,7 +188,9 @@ export function Canvas() {
   const viewing = useStore((s) => s.mode) === 'view';
   const page = project.pages.find((p) => p.id === pageId) ?? project.pages[0];
   const pageIndex = project.pages.indexOf(page);
-  const size = PAGE_SIZES[page.size];
+  const size = pageDims(project, page);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -225,13 +227,23 @@ export function Canvas() {
     const el = wrapRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const z = Math.min((r.width - 40) / size.w, (r.height - 40) / size.h);
-    setView({ z, px: (r.width - size.w * z) / 2, py: (r.height - size.h * z) / 2 });
-  }, [size.w, size.h]);
+    // An infinite page fits its drawing (it grows as the drawing does, without re-fitting).
+    const pg = currentPage();
+    let b = { x: 0, y: 0, ...sizeRef.current };
+    if (pg.size === 'infinite' && pg.objects.length) {
+      const bs = pg.objects.map((o) => objBounds(getState().project, o));
+      const x = Math.min(...bs.map((q) => q.x)) - 40;
+      const y = Math.min(...bs.map((q) => q.y)) - 40;
+      b = { x, y, w: Math.max(...bs.map((q) => q.x + q.w)) + 40 - x, h: Math.max(...bs.map((q) => q.y + q.h)) + 40 - y };
+    }
+    const z = Math.min(4, (r.width - 40) / b.w, (r.height - 40) / b.h);
+    setView({ z, px: (r.width - b.w * z) / 2 - b.x * z, py: (r.height - b.h * z) / 2 - b.y * z });
+  }, []);
 
+  const sizeKey = page.size === 'infinite' ? 'inf' : `${size.w}x${size.h}`;
   useEffect(() => {
     fit();
-  }, [pageId, fit]);
+  }, [pageId, sizeKey, fit]);
 
   useEffect(() => {
     const onView = (e: Event) => {
@@ -1311,7 +1323,7 @@ export function Canvas() {
   const z = view.z;
   const selSet = new Set(selection);
   const selectedObjs = page.objects.filter((o) => selSet.has(o.id));
-  const area = drawingArea(page.size);
+  const area = drawingArea(project, page);
 
   let preview: string | null = null;
   if (drag?.t === 'connect' && drag.moved && drag.multi && drag.port && hoverPort) {
@@ -1538,9 +1550,10 @@ function snapMove(project: Project, page: Page, ids: Id[], orig: Map<Id, Pt>, dx
 
   // 0) The page's center lines (drawing area, without the title block) pull the selection's
   //    center first: on a crowded page the other guides must not hide them.
-  const area = drawingArea(page.size);
+  const area = drawingArea(project, page);
   const pc = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
-  if (prefs.snap || prefs.smartGuides) {
+  // An infinite page has no middle to line up with.
+  if ((prefs.snap || prefs.smartGuides) && page.size !== 'infinite') {
     const ptol = 8 / z;
     const cx = (bx + bx2) / 2 + dx;
     const cy = (by + by2) / 2 + dy;
@@ -1841,7 +1854,7 @@ function ViewHighlight(props: { project: Project; page: Page; routes: Map<Id, Re
   if (!lineIds.size && !objIds.size && !selectedPorts.length) return null;
   const holes = new Set(objIds);
   for (const c of page.connections) if (lineIds.has(c.id)) [c.from.objId, c.to.objId].forEach((id) => holes.add(id));
-  const size = PAGE_SIZES[page.size];
+  const size = pageDims(project, page);
   const pad = 2;
   const boxes = page.objects.filter((o) => holes.has(o.id)).map((o) => objBounds(project, o));
   const lines = [...lineIds].map((id) => routes.get(id)).filter((r): r is ResolvedRoute => !!r);

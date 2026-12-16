@@ -148,8 +148,8 @@ export function Toolbar() {
             items={[
               ['Equipment list…', 'view, export CSV', () => setState({ modal: { kind: 'equipmentList' } })],
               ['Cable list…', 'check, reverse, export CSV', () => setState({ modal: { kind: 'cableList' } })],
-              ['Notes', 'Ctrl+Alt+N adds one', () => window.dispatchEvent(new CustomEvent('schema:notes'))],
               ['Loose ends', 'tags and open ends', () => window.dispatchEvent(new CustomEvent('schema:loose'))],
+              ['Notes', 'Ctrl+Alt+N adds one', () => window.dispatchEvent(new CustomEvent('schema:notes'))],
             ]}
           />
           <Menu

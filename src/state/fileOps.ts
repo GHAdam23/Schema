@@ -9,7 +9,7 @@ import { currentPage, getState, replaceProject, setState, subscribe, toast, upda
 import { importMediaFile } from '../io/importMedia';
 import { addImage, equipmentListCsv } from './actions';
 import { cableListCsv } from '../model/cableList';
-import { drawingArea } from '../model/defaults';
+import { drawingArea } from '../model/pageSize';
 
 // ---------------------------------------------------------------------------------------------
 // New / open / save
@@ -118,7 +118,7 @@ export async function exportPdfCmd(pageIndices: number[]) {
 /** Import images / PDF pages / SVGs onto the current page (at a point, else the pointer or the centre). */
 export async function importMedia(files: File[], at?: { x: number; y: number }) {
   const s = getState();
-  const area = drawingArea(currentPage(s).size);
+  const area = drawingArea(s.project, currentPage(s));
   const p = s.pointer;
   let pos = at ?? (p && p.x > area.x && p.x < area.x + area.w && p.y > area.y && p.y < area.y + area.h ? p : { x: area.x + area.w / 3, y: area.y + area.h / 3 });
   for (const f of files) {

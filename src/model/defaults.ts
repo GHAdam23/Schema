@@ -1,25 +1,24 @@
-import type { PageSizeId, StrokeStyle } from './types';
+import type { PageSizeId, PresetSizeId, StrokeStyle } from './types';
 
-export const PAGE_SIZES: Record<PageSizeId, { label: string; w: number; h: number }> = {
+export const PAGE_SIZES: Record<PresetSizeId, { label: string; w: number; h: number }> = {
   letter: { label: 'Letter 8.5×11', w: 792, h: 612 },
+  legal: { label: 'Legal 8.5×14', w: 1008, h: 612 },
   tabloid: { label: 'Tabloid 11×17', w: 1224, h: 792 },
+  ansiC: { label: 'ANSI C 17×22', w: 1584, h: 1224 },
+  ansiD: { label: 'ANSI D 22×34', w: 2448, h: 1584 },
+  archD: { label: 'ARCH D 24×36', w: 2592, h: 1728 },
+  a4: { label: 'A4', w: 841.89, h: 595.28 },
+  a3: { label: 'A3', w: 1190.55, h: 841.89 },
 };
 
-export const PAGE_MARGIN = 18;
-export function titleBlockWidth(size: PageSizeId) {
-  return size === 'letter' ? 108 : 132;
-}
+/** Every choice of the page size pickers, in menu order. */
+export const PAGE_SIZE_CHOICES: { id: PageSizeId; label: string }[] = [
+  ...(Object.entries(PAGE_SIZES) as [PresetSizeId, { label: string }][]).map(([id, v]) => ({ id, label: v.label })),
+  { id: 'custom', label: 'Custom…' },
+  { id: 'infinite', label: 'Infinite (screen only)' },
+];
 
-/** Drawing area (left of the title block, inside margins). */
-export function drawingArea(size: PageSizeId) {
-  const p = PAGE_SIZES[size];
-  return {
-    x: PAGE_MARGIN,
-    y: PAGE_MARGIN,
-    w: p.w - PAGE_MARGIN * 2 - titleBlockWidth(size),
-    h: p.h - PAGE_MARGIN * 2,
-  };
-}
+export const PAGE_MARGIN = 18;
 
 export const DEFAULT_SIGNAL_TYPES = ['SDI', 'RF', 'HDMI', 'DVI', 'DP', 'HDBT', 'NDI', 'AUDIO', 'AES/EBU', 'DANTE', 'MADI', 'DATA', 'FIBER', 'GPIO', 'USB', 'POWER'];
 

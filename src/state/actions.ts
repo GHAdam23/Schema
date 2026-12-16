@@ -28,7 +28,8 @@ import { isPortEndpoint, type TextSizes } from '../model/types';
 import { baseBlockScale, projectTextSizes, textSizesFor } from '../model/textSizes';
 import { newId } from '../model/ids';
 import { cloneDef, newPage } from '../model/project';
-import { DEFAULT_BLOCK_BORDER, DEFAULT_LINE, DEFAULT_RECT_BORDER, drawingArea } from '../model/defaults';
+import { DEFAULT_BLOCK_BORDER, DEFAULT_LINE, DEFAULT_RECT_BORDER } from '../model/defaults';
+import { drawingArea, pageDims } from '../model/pageSize';
 import { BLK, blockFor, blockLayout, findPort, panelPartner, portAnchor } from '../model/blockGeometry';
 import { LINE_H, lineBox, lineEnds } from '../model/glue';
 import { axisOf, objBounds, resolveEndpoint, resolvePageRoutes, straightenDelta, type ResolvedRoute } from '../model/routing';
@@ -89,11 +90,17 @@ export function renamePage(id: Id, name: string) {
   });
 }
 
-export function setPageSize(id: Id, size: PageSizeId) {
+export function setPageSize(id: Id, size: PageSizeId, custom?: { w: number; h: number }) {
   nextLabel('Change page size');
   updateProject((d) => {
     const p = d.pages.find((p) => p.id === id);
-    if (p) p.size = size;
+    if (!p) return;
+    if (size === 'custom') {
+      // Starts from the size it had (so switching to Custom changes nothing until edited).
+      const was = pageDims(d as Project, p as Page);
+      p.customSize = custom ?? p.customSize ?? { w: Math.round(was.w), h: Math.round(was.h) };
+    } else delete p.customSize;
+    p.size = size;
   });
 }
 
@@ -428,7 +435,7 @@ export function tagsFromElsewhere(objId: Id, portId: Id) {
 /** Add an imported image / PDF page / SVG. The asset is stored in the project. */
 export function addImage(asset: Asset, x: number, y: number, name = 'image'): Id {
   const assetId = newId('as');
-  const area = drawingArea(currentPage().size);
+  const area = drawingArea(getState().project, currentPage());
   // Natural size (PDF/SVG in points, images at 96 dpi), scaled down to fit the drawing area.
   const nat = asset.mime.startsWith('image/') && asset.mime !== 'image/svg+xml' ? { w: asset.w * 0.75, h: asset.h * 0.75 } : { w: asset.w, h: asset.h };
   const k = Math.min(1, (area.w * 0.8) / nat.w, (area.h * 0.8) / nat.h);
@@ -1090,7 +1097,7 @@ export function centreOnPage(axis: 'h' | 'v' | 'both') {
   const maxX = Math.max(...bs.map((b) => b.x + b.w));
   const minY = Math.min(...bs.map((b) => b.y));
   const maxY = Math.max(...bs.map((b) => b.y + b.h));
-  const a = drawingArea(page.size);
+  const a = drawingArea(s.project, page);
   const dx = axis === 'v' ? 0 : Math.round((a.x + a.w / 2 - (minX + maxX) / 2) * 100) / 100;
   const dy = axis === 'h' ? 0 : Math.round((a.y + a.h / 2 - (minY + maxY) / 2) * 100) / 100;
   if (!dx && !dy) return;

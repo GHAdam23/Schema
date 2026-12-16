@@ -328,12 +328,16 @@ export interface Bundle {
   curved?: boolean;
 }
 
-export type PageSizeId = 'letter' | 'tabloid';
+/** Printed sheet sizes (landscape), plus a custom sheet and an endless page for the screen. */
+export type PresetSizeId = 'letter' | 'legal' | 'tabloid' | 'a4' | 'a3' | 'ansiC' | 'ansiD' | 'archD';
+export type PageSizeId = PresetSizeId | 'custom' | 'infinite';
 
 export interface Page {
   id: Id;
   name: string;
   size: PageSizeId;
+  /** Sheet size in points (72 per inch) when `size` is 'custom'. */
+  customSize?: { w: number; h: number };
   objects: PageObject[];
   connections: Connection[];
   bundles: Bundle[];
