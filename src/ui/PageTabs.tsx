@@ -116,10 +116,17 @@ export function PageTabs() {
           )}
         </div>
       ))}
+      </div>
+      {arrows.show && (
+        <button className="tabarrow" title="Scroll the page tabs right" disabled={!arrows.right} onClick={() => scrollBy(1)}>
+          ›
+        </button>
+      )}
+      {/* Always in view, outside the scrolling tabs; the new page goes right after the current one. */}
       {!viewing && (
       <button
-        className="tb"
-        title="Add page"
+        className="tb addpage"
+        title="Add a page after this one"
         onClick={() => {
           addPage();
           // Straight into naming it: the default name is selected, so just type.
@@ -128,12 +135,6 @@ export function PageTabs() {
       >
         +
       </button>
-      )}
-      </div>
-      {arrows.show && (
-        <button className="tabarrow" title="Scroll the page tabs right" disabled={!arrows.right} onClick={() => scrollBy(1)}>
-          ›
-        </button>
       )}
       <div className="spacer" />
       <label className="pagesize">

@@ -360,6 +360,7 @@ const SHORTCUTS: [string, string][] = [
   ['Esc', 'Leave a tool, then clear the selection'],
   ['Ctrl+Z / Ctrl+Y', 'Undo / redo (also Ctrl+Shift+Z)'],
   ['Ctrl+H', 'History'],
+  ['Ctrl+Alt+N', 'Note about the selection (Windows → Notes)'],
   ['Ctrl+C / X / V', 'Copy / cut / paste'],
   ['Ctrl+Shift+V', 'Paste as new devices'],
   ['Ctrl+D', 'Duplicate'],

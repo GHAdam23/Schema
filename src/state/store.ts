@@ -1,7 +1,7 @@
 // Minimal global store with undo/redo over the project document.
 import { useSyncExternalStore } from 'react';
 import { produce, freeze, type Draft } from 'immer';
-import type { BlockDef, Id, Project } from '../model/types';
+import type { BlockDef, Id, NoteRef, Project } from '../model/types';
 import { newProject } from '../model/project';
 import { syncGlue } from '../model/glue';
 import { fitOpenEnds } from '../model/openEnds';
@@ -86,7 +86,11 @@ export type Modal =
   /** A library block was edited that the project uses: offer to update the project's copies. */
   | { kind: 'libraryPush'; libId: Id; defIds: Id[] }
   /** The cable list, to check (and turn round) before exporting it. */
-  | { kind: 'cableList' };
+  | { kind: 'cableList' }
+  /** The equipment list, to look at before exporting it. */
+  | { kind: 'equipmentList' }
+  /** Write a note about the selection (refs: what it's about). */
+  | { kind: 'addNote'; refs: NoteRef[] };
 
 const MAX_HISTORY = 200;
 

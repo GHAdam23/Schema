@@ -2366,7 +2366,11 @@ export function patchBundles(ids: Id[], patch: (b: Draft<Bundle>) => void, recor
 // ---------------------------------------------------------------------------------------------
 // Equipment list
 
-export function equipmentListCsv(project: Project): string {
+export const EQUIPMENT_HEAD = ['Qty', 'Manufacturer', 'Model', 'Friendly name', 'Page(s)', 'Rack', 'RU'];
+export const EQUIPMENT_PARTS_HEAD = ['Qty', '', 'Racks and rack components', '', 'Page(s)', 'Rack(s)', ''];
+
+/** The equipment list: one row per device (with its id), then racks / rack components tallied by type. */
+export function equipmentList(project: Project): { rows: { deviceId: Id; cells: string[] }[]; parts: string[][] } {
   const rows = Object.values(project.devices).map((dev) => {
     const def = project.blockDefs[dev.defId];
     // Rack position, if mounted: rack tag/name and RU span.
@@ -2381,9 +2385,12 @@ export function equipmentListCsv(project: Project): string {
         rack = r.tag.trim() || r.name.trim() || 'Rack';
         ru = n > 1 ? `${o.u}-${o.u + n - 1}` : String(o.u);
       }
-    return ['1', def?.manufacturer ?? '', def?.model ?? '', dev.name, devicePages(project, dev.id).map((i) => i + 1).join(', '), rack, ru];
+    return { deviceId: dev.id, cells: ['1', def?.manufacturer ?? '', def?.model ?? '', dev.name, devicePages(project, dev.id).map((i) => i + 1).join(', '), rack, ru] };
   });
-  rows.sort((a, b) => a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]) || a[3].localeCompare(b[3], undefined, { numeric: true }));
+  rows.sort((x, y) => {
+    const [a, b] = [x.cells, y.cells];
+    return a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]) || a[3].localeCompare(b[3], undefined, { numeric: true });
+  });
   // Racks and rack components (blank / brush / vent panels, drawers, shelves) are tallied by type and size for ordering.
   const tally = new Map<string, { qty: number; pages: Set<number>; racks: Set<string> }>();
   project.pages.forEach((pg, pi) => {
@@ -2411,9 +2418,14 @@ export function equipmentListCsv(project: Project): string {
   const parts = [...tally.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
     .map(([k, t]) => [String(t.qty), '', k, '', [...t.pages].join(', '), [...t.racks].sort().join(', '), '']);
+  return { rows, parts };
+}
+
+export function equipmentListCsv(project: Project): string {
+  const { rows, parts } = equipmentList(project);
   const esc = (v: string) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-  const out = [['Qty', 'Manufacturer', 'Model', 'Friendly name', 'Page(s)', 'Rack', 'RU'], ...rows];
-  if (parts.length) out.push([], ['Qty', '', 'Racks and rack components', '', 'Page(s)', 'Rack(s)', ''], ...parts);
+  const out = [EQUIPMENT_HEAD, ...rows.map((r) => r.cells)];
+  if (parts.length) out.push([], EQUIPMENT_PARTS_HEAD, ...parts);
   return out.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
 }
 

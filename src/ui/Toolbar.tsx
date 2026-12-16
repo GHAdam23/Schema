@@ -3,7 +3,7 @@ import { currentPage, nextLabel, redo, setState, undo, updateProject, useStore }
 import { clearLabels, numberLines } from '../state/actions';
 import { DEFAULT_AUTO_LABEL, formatLabel } from '../model/signals';
 import { NumberField } from './controls';
-import { exportEquipmentListCmd, importMedia, newProjectCmd, openDemoCmd, openProjectCmd, saveCmd, setMode, syncFileCmd } from '../state/fileOps';
+import { importMedia, newProjectCmd, openDemoCmd, openProjectCmd, saveCmd, setMode, syncFileCmd } from '../state/fileOps';
 import { pickFile } from '../io/files';
 import { MEDIA_ACCEPT } from '../io/importMedia';
 import { applyTheme, savePrefs } from '../state/prefs';
@@ -138,16 +138,18 @@ export function Toolbar() {
               null,
               ['Save', 'Ctrl+S', () => void saveCmd()],
               ['Save As…', 'Ctrl+Shift+S', () => void saveCmd(true)],
+              null,
+              ['Export PDF…', '', () => setState({ modal: { kind: 'exportPdf' } })],
             ]}
           />
           <Menu
-            label="Export"
-            icon="export"
+            label="Windows"
+            icon="list"
             items={[
-              ['PDF…', '', () => setState({ modal: { kind: 'exportPdf' } })],
-              null,
-              ['Equipment list (CSV)', '', () => void exportEquipmentListCmd()],
-              ['Cable list…', 'check, reverse, CSV', () => setState({ modal: { kind: 'cableList' } })],
+              ['Equipment list…', 'view, export CSV', () => setState({ modal: { kind: 'equipmentList' } })],
+              ['Cable list…', 'check, reverse, export CSV', () => setState({ modal: { kind: 'cableList' } })],
+              ['Notes', 'Ctrl+Alt+N adds one', () => window.dispatchEvent(new CustomEvent('schema:notes'))],
+              ['Loose ends', 'tags and open ends', () => window.dispatchEvent(new CustomEvent('schema:loose'))],
             ]}
           />
           <Menu
@@ -187,6 +189,7 @@ export function Toolbar() {
           <Btn icon="zoom" label="Find" keys="Ctrl+F" title="Find devices (friendly name, manufacturer, model) and cable labels on every page" onClick={() => window.dispatchEvent(new CustomEvent('schema:find'))} />
           <Btn icon="list" label="Loose ends" title="Tags and open ends whose connection isn't complete yet; ones with the same line label are highlighted" onClick={() => window.dispatchEvent(new CustomEvent('schema:loose'))} />
           <Btn icon="cables" label="Cables" title="The cable list: check it, turn cables round, export it" onClick={() => setState({ modal: { kind: 'cableList' } })} />
+          <Btn icon="list" label="Notes" title="Project notes / punch list (Ctrl+Alt+N adds a note about the selection)" onClick={() => window.dispatchEvent(new CustomEvent('schema:notes'))} />
         </Section>
       )}
       {!viewing && (

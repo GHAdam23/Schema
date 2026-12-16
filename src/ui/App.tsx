@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { FindPanel } from './FindPanel';
-import { CableListDialog, LibraryPushDialog, LooseEndsPanel } from './ListPanels';
+import { CableListDialog, EquipmentListDialog, LibraryPushDialog, LooseEndsPanel } from './ListPanels';
+import { AddNoteDialog, NotesPanel } from './NotesPanel';
+import { startNote } from '../state/notes';
 import { Canvas } from './Canvas';
 import { Toolbar } from './Toolbar';
 import { PageTabs } from './PageTabs';
@@ -39,22 +41,20 @@ export function App() {
   const mode = useStore((s) => s.mode);
   const theme = useStore((s) => s.prefs.theme);
   useEffect(() => applyTheme(theme), [theme]);
-  const [findOpen, setFindOpen] = useState(false);
-  const [looseOpen, setLooseOpen] = useState(false);
+  // One side panel at a time: Find, Loose ends or Notes.
+  const [panel, setPanel] = useState<'find' | 'loose' | 'notes' | null>(null);
   useEffect(() => {
-    const open = () => {
-      setLooseOpen(false);
-      setFindOpen(true);
-    };
-    const loose = () => {
-      setFindOpen(false);
-      setLooseOpen((v) => !v);
-    };
+    const open = () => setPanel('find');
+    const loose = () => setPanel((v) => (v === 'loose' ? null : 'loose'));
+    // detail 'open' (a note was just added): open it; otherwise toggle.
+    const notes = (e: Event) => setPanel((v) => ((e as CustomEvent).detail === 'open' ? 'notes' : v === 'notes' ? null : 'notes'));
     window.addEventListener('schema:find', open);
     window.addEventListener('schema:loose', loose);
+    window.addEventListener('schema:notes', notes);
     return () => {
       window.removeEventListener('schema:find', open);
       window.removeEventListener('schema:loose', loose);
+      window.removeEventListener('schema:notes', notes);
     };
   }, []);
 
@@ -92,6 +92,13 @@ export function App() {
         return;
       }
       if (s.modal) return;
+      // Ctrl+N (where the browser lets the page have it, e.g. installed as an app) or Ctrl+Alt+N /
+      // ⌘⌥N: a note about what's selected. Works in View mode too — notes don't change the drawing.
+      if (mod && e.code === 'KeyN' && (e.altKey || !e.shiftKey)) {
+        e.preventDefault();
+        startNote();
+        return;
+      }
       // View mode: nothing changes the project — only zoom, Esc and the find / browse keys.
       if (s.mode === 'view') {
         if (mod && (k === '0' || k === '=' || k === '+' || k === '-')) {
@@ -231,8 +238,9 @@ export function App() {
       <div className="main">
         {mode === 'edit' && <LibraryPanel />}
         <div className="center">
-          {findOpen && <FindPanel onClose={() => setFindOpen(false)} />}
-          {looseOpen && <LooseEndsPanel onClose={() => setLooseOpen(false)} />}
+          {panel === 'find' && <FindPanel onClose={() => setPanel(null)} />}
+          {panel === 'loose' && <LooseEndsPanel onClose={() => setPanel(null)} />}
+          {panel === 'notes' && <NotesPanel onClose={() => setPanel(null)} />}
           <Canvas />
           <PageTabs />
         </div>
@@ -249,6 +257,8 @@ export function App() {
       {modal?.kind === 'history' && <HistoryDialog />}
       {modal?.kind === 'libraryPush' && <LibraryPushDialog libId={modal.libId} defIds={modal.defIds} />}
       {modal?.kind === 'cableList' && <CableListDialog />}
+      {modal?.kind === 'equipmentList' && <EquipmentListDialog />}
+      {modal?.kind === 'addNote' && <AddNoteDialog refs={modal.refs} />}
       {modal?.kind === 'tagTarget' && <TagTargetDialog key={modal.objId} objId={modal.objId} isNew={modal.isNew} fromOpen={modal.fromOpen} />}
       <div className="toasts">
         {toasts.map((t) => (

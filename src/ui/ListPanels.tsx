@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { getState, setState, useStore } from '../state/store';
 import { Modal } from './Dialogs';
 import { cableList, type CableRow } from '../model/cableList';
-import { exportCableListCmd } from '../state/fileOps';
-import { addTagPartner, linkLooseEnds, looseEndList, plural, reverseCables, updateFromLibrary, type LooseEntry } from '../state/actions';
+import { exportCableListCmd, exportEquipmentListCmd } from '../state/fileOps';
+import { EQUIPMENT_HEAD, EQUIPMENT_PARTS_HEAD, equipmentList, addTagPartner, linkLooseEnds, looseEndList, plural, reverseCables, updateFromLibrary, type LooseEntry } from '../state/actions';
 import { devicePages } from '../model/tags';
 
 const close = () => setState({ modal: null });
@@ -250,5 +250,87 @@ export function LooseEndsPanel({ onClose }: { onClose: () => void }) {
         })}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Equipment list: look at it, then export it
+
+export function EquipmentListDialog() {
+  const project = useStore((s) => s.project);
+  const { rows, parts } = useMemo(() => equipmentList(project), [project]);
+  const [q, setQ] = useState('');
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (cells: string[]) => terms.every((t) => cells.join(' ').toLowerCase().includes(t));
+  const shown = rows.filter((r) => match(r.cells));
+  const shownParts = parts.filter(match);
+  const go = (deviceId: string) => {
+    for (const pg of project.pages) {
+      const o = pg.objects.find((x) => (x.kind === 'block' || x.kind === 'rackunit') && x.deviceId === deviceId);
+      if (o) {
+        close();
+        revealOnPage(pg.id, o.id);
+        return;
+      }
+    }
+  };
+  return (
+    <Modal
+      wide
+      title={`Equipment list — ${plural(rows.length, 'device')}`}
+      buttons={
+        <>
+          <span className="muted small">Click a device to go to it. Racks and rack components are counted by type below the devices.</span>
+          <div className="spacer" />
+          <button onClick={close}>Close</button>
+          <button className="primary" disabled={!rows.length && !parts.length} onClick={() => void exportEquipmentListCmd()}>
+            Export CSV…
+          </button>
+        </>
+      }
+    >
+      <input autoFocus className="search" placeholder="Filter by manufacturer, model, name, rack…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="cable-table-wrap">
+        <table className="cable-table">
+          <thead>
+            <tr>
+              {EQUIPMENT_HEAD.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.deviceId} onClick={() => go(r.deviceId)} title="Go to this device">
+                {r.cells.map((c, i) => (
+                  <td key={i}>{i === 3 ? <b>{c}</b> : c}</td>
+                ))}
+              </tr>
+            ))}
+            {!shown.length && (
+              <tr>
+                <td colSpan={7} className="empty">
+                  {rows.length ? 'No device matches.' : 'No devices in this project yet.'}
+                </td>
+              </tr>
+            )}
+            {shownParts.length > 0 && (
+              <tr className="table-sub">
+                {EQUIPMENT_PARTS_HEAD.map((h, i) => (
+                  <th key={i}>{h}</th>
+                ))}
+              </tr>
+            )}
+            {shownParts.map((r, i) => (
+              <tr key={'p' + i} className="nolink">
+                {r.map((c, j) => (
+                  <td key={j}>{c}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }
