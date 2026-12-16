@@ -7,7 +7,7 @@ import { devicePages } from '../model/tags';
 import { cloneDef } from '../model/project';
 import { exportLibraryCsv, exportLibraryXlsx, importLibraryFile, mergeLibrary } from '../io/libraryIO';
 import { download, pickFile } from '../io/files';
-import { drawingArea } from '../model/defaults';
+import { drawingArea } from '../model/pageSize';
 
 export function filterLibrary(lib: BlockDef[], q: string, man = '', sig = '') {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -26,7 +26,7 @@ export function sortDefs(a: BlockDef, b: BlockDef) {
 export function placeAtPointerOrCenter(def: BlockDef) {
   const s = getState();
   const pg = currentPage(s);
-  const area = drawingArea(pg.size);
+  const area = drawingArea(s.project, pg);
   const g = s.prefs.gridSize;
   const p = s.pointer && s.pointer.x > area.x && s.pointer.x < area.x + area.w && s.pointer.y > area.y && s.pointer.y < area.y + area.h ? s.pointer : { x: area.x + area.w / 2 - 50, y: area.y + area.h / 2 - 30 };
   placeBlock(def, Math.round(p.x / g) * g, Math.round(p.y / g) * g);
@@ -34,7 +34,7 @@ export function placeAtPointerOrCenter(def: BlockDef) {
 
 function pointOrCentre() {
   const s = getState();
-  const area = drawingArea(currentPage(s).size);
+  const area = drawingArea(s.project, currentPage(s));
   const g = s.prefs.gridSize;
   const p = s.pointer && s.pointer.x > area.x && s.pointer.x < area.x + area.w && s.pointer.y > area.y && s.pointer.y < area.y + area.h ? s.pointer : { x: area.x + area.w / 2 - 50, y: area.y + area.h / 2 - 30 };
   return { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };

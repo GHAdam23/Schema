@@ -17,7 +17,8 @@ import type {
   TextProps,
   TextualObj,
 } from '../model/types';
-import { dashArray, PAGE_MARGIN, PAGE_SIZES, titleBlockWidth } from '../model/defaults';
+import { dashArray, PAGE_MARGIN } from '../model/defaults';
+import { pageDims, titleBlockRect } from '../model/pageSize';
 import { BLK, blockFor, blockLayout, countText, hasCountLine, portText, PANEL_COUNT_H } from '../model/blockGeometry';
 import {
   CURVE_SAMPLES,
@@ -940,36 +941,32 @@ export function strokePath(pts: Pt[], gaps: [number, number][], hops: Map<number
 // Page frame + title block
 
 function drawFrame(out: DLItem[], project: Project, page: Page, opts: BuildOptions) {
-  const P = PAGE_SIZES[page.size];
+  // An infinite page is for the screen: no frame, no title block.
+  if (page.size === 'infinite') return;
+  const P = pageDims(project, page);
   const m = PAGE_MARGIN;
   const frame: DLStroke = { color: '#000000', width: 1, dash: [] };
   out.push({ t: 'rect', x: m, y: m, w: P.w - 2 * m, h: P.h - 2 * m, fill: null, stroke: frame });
-  const r = titleBlockRect(page.size);
+  const r = titleBlockRect(project, page);
   out.push({ t: 'path', d: [{ c: 'M', x: r.x, y: m }, { c: 'L', x: r.x, y: P.h - m }], fill: null, stroke: frame });
   drawTitleBlock(out, project, page, opts, r);
   // Shared title-block content: text boxes / rectangles placed inside the title block column on
   // page 1 are repeated on every other page (scaled if the page size differs).
-  if (opts.pageIndex > 1) {
+  if (opts.pageIndex > 1 && project.pages[0].size !== 'infinite') {
     const first = project.pages[0];
-    const r1 = titleBlockRect(first.size);
+    const r1 = titleBlockRect(project, first);
     const k = r.w / r1.w;
     for (const o of titleBlockObjects(project)) drawObject(out, project, scaleBoxObj(o, r1, r, k));
   }
 }
 
-/** Rectangle of the title block column on a page. */
-export function titleBlockRect(size: Page['size']) {
-  const P = PAGE_SIZES[size];
-  const m = PAGE_MARGIN;
-  const w = titleBlockWidth(size);
-  return { x: P.w - m - w, y: m, w, h: P.h - 2 * m };
-}
+export { titleBlockRect };
 
 /** Shapes, text and images on page 1 that sit entirely inside the title block column. */
 export function titleBlockObjects(project: Project): BoxObj[] {
   const first = project.pages[0];
-  if (!first) return [];
-  const r = titleBlockRect(first.size);
+  if (!first || first.size === 'infinite') return [];
+  const r = titleBlockRect(project, first);
   return first.objects.filter((o): o is BoxObj => {
     if (!isBox(o)) return false;
     const b = objBounds(project, o);

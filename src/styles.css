@@ -1733,3 +1733,13 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
 .cable-table tr.nolink {
   cursor: default;
 }
+.custom-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+}
+.custom-size .inch {
+  width: 46px;
+  text-align: right;
+}

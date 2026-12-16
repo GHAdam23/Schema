@@ -30,7 +30,7 @@ import {
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { Project } from '../model/types';
-import { PAGE_SIZES } from '../model/defaults';
+import { pageDims } from '../model/pageSize';
 import { fontBytes, isCustomFont, syncProjectFonts, type FontKey } from '../text/fonts';
 import type { DLItem, DLStroke } from './displayList';
 import { buildPage } from './buildPage';
@@ -92,7 +92,7 @@ export async function exportPdf(project: Project, pageIndices: number[]): Promis
 
   for (const idx of pageIndices) {
     const page = project.pages[idx];
-    const size = PAGE_SIZES[page.size];
+    const size = pageDims(project, page);
     const pdfPage = doc.addPage([size.w, size.h]);
     const items = buildPage(project, page, { pageIndex: idx + 1, pageCount: project.pages.length });
     for (const it of items) await drawItem(pdfPage, it, size.h, getFont, getImage);

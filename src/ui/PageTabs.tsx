@@ -2,7 +2,8 @@ import { getState, setState } from '../state/store';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { addPage, deletePage, duplicatePage, movePage, renamePage, setPage, setPageSize } from '../state/actions';
-import { PAGE_SIZES } from '../model/defaults';
+import { PAGE_SIZE_CHOICES } from '../model/defaults';
+import { CUSTOM_MAX_IN, CUSTOM_MIN_IN, PT_PER_IN } from '../model/pageSize';
 import type { PageSizeId } from '../model/types';
 
 export function PageTabs() {
@@ -137,16 +138,24 @@ export function PageTabs() {
       </button>
       )}
       <div className="spacer" />
-      <label className="pagesize">
+      <label className="pagesize" title={cur.size === 'infinite' ? 'Infinite: no sheet or title block — the page grows with the drawing. Meant for the screen; a PDF gets one sheet the size of the drawing.' : 'Sheet size (landscape)'}>
         Size{' '}
         <select disabled={viewing} value={cur.size} onChange={(e) => setPageSize(cur.id, e.target.value as PageSizeId)}>
-          {Object.entries(PAGE_SIZES).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.label}
+          {PAGE_SIZE_CHOICES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
             </option>
           ))}
         </select>
       </label>
+      {cur.size === 'custom' && cur.customSize && (
+        <span className="pagesize custom-size" title={`Custom sheet in inches (${CUSTOM_MIN_IN}–${CUSTOM_MAX_IN})`}>
+          <InchInput disabled={viewing} value={cur.customSize.w} onChange={(w) => setPageSize(cur.id, 'custom', { w, h: cur.customSize!.h })} />
+          ×
+          <InchInput disabled={viewing} value={cur.customSize.h} onChange={(h) => setPageSize(cur.id, 'custom', { w: cur.customSize!.w, h })} />
+          in
+        </span>
+      )}
       {menu && (
         // Fixed to the window and opening upwards from the pointer, so it never sits inside the bar.
         <div className="ctxmenu page-ctxmenu" style={{ left: menu.x, bottom: window.innerHeight - menu.y + 4 }}>
@@ -171,5 +180,33 @@ export function PageTabs() {
         </div>
       )}
     </div>
+  );
+}
+
+/** A size in inches, stored in points; applied on Enter / leaving the field. */
+function InchInput({ value, onChange, disabled }: { value: number; onChange: (pt: number) => void; disabled?: boolean }) {
+  const shown = String(Math.round((value / PT_PER_IN) * 100) / 100);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const apply = () => {
+    const v = parseFloat(text);
+    if (!isFinite(v)) return setText(shown);
+    const inches = Math.min(CUSTOM_MAX_IN, Math.max(CUSTOM_MIN_IN, v));
+    const pt = Math.round(inches * PT_PER_IN * 100) / 100;
+    if (pt !== value) onChange(pt);
+    else setText(shown);
+  };
+  return (
+    <input
+      className="inch"
+      disabled={disabled}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+    />
   );
 }
