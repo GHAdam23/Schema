@@ -1578,8 +1578,8 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
   white-space: nowrap;
 }
 
-/* Dark mode (App preferences / Settings ▾): the app around the drawing goes dark; the page itself
-   stays white paper with print colours, as it prints. */
+/* Dark mode (App preferences / Settings ▾): the app goes dark and the page is shown inverted
+   (.page-paper filter); prints and PDFs stay black on white. */
 :root[data-theme='dark'] {
   --bg: #1d2227;
   --panel: #23292f;
@@ -1742,4 +1742,52 @@ table.sizes td { padding: 2px 8px 2px 0; white-space: nowrap; }
 .custom-size .inch {
   width: 46px;
   text-align: right;
+}
+.note-popup {
+  position: fixed;
+  z-index: 60;
+  width: 300px;
+  max-height: 220px;
+  overflow: auto;
+  background: #fffbeb;
+  border: 1px solid #eab308;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #1f2933;
+}
+.note-pop-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 3px 0;
+  border-bottom: 1px solid #fde68a;
+}
+.note-pop-row.done .note-text {
+  text-decoration: line-through;
+  color: #6b7785;
+}
+.note-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.facethumb {
+  display: block;
+  max-width: 100%;
+  max-height: 44px;
+  margin-top: 3px;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+.be-face {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.be-face .facethumb {
+  margin-top: 0;
+  max-height: 32px;
+  max-width: 160px;
 }

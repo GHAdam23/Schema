@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { getState, setState, toast, useStore } from '../state/store';
 import { Modal } from './Dialogs';
-import { addNote, deleteNote, editNote, moveNote, notesText, refText, revealRef, setNoteDone, startNote } from '../state/notes';
-import type { Note, NoteRef, Project } from '../model/types';
+import { addNote, deleteNote, editNote, moveNote, noteMarkers, notesText, refText, revealRef, setNoteDone, startNote } from '../state/notes';
+import type { Note, NoteRef, Page, Project } from '../model/types';
+import type { ResolvedRoute } from '../model/routing';
 
 const close = () => setState({ modal: null });
 
@@ -230,6 +231,69 @@ export function NotesPanel({ onClose }: { onClose: () => void }) {
             />
           ),
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Note markers on the canvas (screen only — never printed): a small note icon on each noted thing. */
+export function NoteMarkers({ project, page, routes, z }: { project: Project; page: Page; routes: Map<string, ResolvedRoute>; z: number }) {
+  const marks = noteMarkers(project, page, routes);
+  if (!marks.length) return null;
+  const s = 11 / z; // constant size on screen
+  return (
+    <g className="note-markers">
+      {marks.map((m) => (
+        <g key={m.key} data-hit="note" data-key={m.key} transform={`translate(${m.x} ${m.y})`} style={{ cursor: 'pointer' }}>
+          <title>{m.noteIds.length === 1 ? 'Note — click to read it' : `${m.noteIds.length} notes — click to read them`}</title>
+          <path d={`M${-s / 2} ${-s / 2} h${s} v${s * 0.65} l${-s * 0.35} ${s * 0.35} h${-s * 0.65} Z`} fill="#fde047" stroke="#a16207" strokeWidth={0.9 / z} />
+          <path d={`M${s / 2} ${s * 0.15} h${-s * 0.35} v${s * 0.35}`} fill="none" stroke="#a16207" strokeWidth={0.9 / z} />
+          {m.noteIds.length > 1 ? (
+            <text x={0} y={s * 0.1} fontSize={s * 0.62} fontWeight={700} textAnchor="middle" fill="#713f12" style={{ pointerEvents: 'none' }}>
+              {m.noteIds.length}
+            </text>
+          ) : (
+            <path d={`M${-s * 0.3} ${-s * 0.2} h${s * 0.6} M${-s * 0.3} ${s * 0.05} h${s * 0.45}`} stroke="#a16207" strokeWidth={0.8 / z} />
+          )}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The little popup a note marker opens: its notes, tick / edit in place, open the Notes window. */
+export function NotePopup({ at, noteIds, onClose }: { at: { x: number; y: number }; noteIds: string[]; onClose: () => void }) {
+  const project = useStore((s) => s.project);
+  const notes = (project.notes ?? []).filter((n) => noteIds.includes(n.id));
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [onClose]);
+  if (!notes.length) return null;
+  return (
+    <div className="note-popup" ref={ref} style={{ left: Math.min(at.x, window.innerWidth - 320), top: Math.min(at.y + 8, window.innerHeight - 220) }}>
+      {notes.map((n) => (
+        <div key={n.id} className={'note-pop-row' + (n.done ? ' done' : '')}>
+          <input type="checkbox" checked={!!n.done} title="Mark as done" onChange={(e) => setNoteDone(n.id, e.target.checked)} />
+          <div className="note-text">{n.text}</div>
+        </div>
+      ))}
+      <div className="note-pop-foot">
+        <button
+          onClick={() => {
+            onClose();
+            window.dispatchEvent(new CustomEvent('schema:notes', { detail: 'open' }));
+          }}
+        >
+          Open Notes
+        </button>
       </div>
     </div>
   );

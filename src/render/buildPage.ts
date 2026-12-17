@@ -1,3 +1,4 @@
+import { assetById } from '../model/rack';
 import type {
   Asset,
   BlockObj,
@@ -330,7 +331,7 @@ function vectorItems(a: Asset): DLItem[] {
 }
 
 export function drawImage(out: DLItem[], project: Project, o: ImageObj) {
-  const a = project.assets[o.assetId];
+  const a = assetById(project, o.assetId);
   if (!a) out.push({ t: 'rect', x: o.x, y: o.y, w: o.w, h: o.h, fill: '#ffdddd', stroke: THIN });
   else if (a.vector) out.push({ t: 'group', m: [o.w / a.w, 0, 0, o.h / a.h, o.x, o.y], items: vectorItems(a) });
   else out.push({ t: 'image', x: o.x, y: o.y, w: o.w, h: o.h, assetId: o.assetId });

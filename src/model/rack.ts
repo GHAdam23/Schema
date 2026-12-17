@@ -1,6 +1,6 @@
 // Rack elevations: geometry of racks and the units mounted in them.
 // Everything is laid out in inches and multiplied by the rack's scale (points per inch).
-import type { BlockDef, Id, Page, PageObject, Project, RackAccessory, RackLabelSide, RackObj, RackSpec, RackUnitObj } from './types';
+import type { Asset, BlockDef, Id, Page, PageObject, Project, RackAccessory, RackLabelSide, RackObj, RackSpec, RackUnitObj } from './types';
 import { measureText } from '../text/fonts';
 import type { Rect } from './geom';
 
@@ -96,14 +96,31 @@ export function unitName(project: Project, o: RackUnitObj): string {
   return dev?.name || unitDef(project, o)?.model || '?';
 }
 
+/** Prefix of the asset ids that stand for a model's face picture (`face:<defId>`). */
+export const FACE_ASSET = 'face:';
+
+/** An asset by id: the project's, or a model's face picture. */
+export function assetById(project: Project, id: string): Asset | undefined {
+  if (id.startsWith(FACE_ASSET)) return project.blockDefs[id.slice(FACE_ASSET.length)]?.rack?.face;
+  return project.assets[id];
+}
+
+/** The picture a unit shows: its own, else its model's (library) face picture. */
+export function faceAssetId(project: Project, o: RackUnitObj): string | undefined {
+  if (o.assetId) return o.assetId;
+  if (o.accessory) return undefined;
+  const def = unitDef(project, o);
+  return def?.rack?.face ? FACE_ASSET + def.id : undefined;
+}
+
 /** Where a unit's label goes. */
-export function labelSideOf(r: RackObj | undefined, o: RackUnitObj): RackLabelSide {
+export function labelSideOf(r: RackObj | undefined, o: RackUnitObj, project?: Project): RackLabelSide {
   if (o.labelSide) return o.labelSide;
   if (o.accessory) return 'face';
   // A picture-only unit shows just its picture unless asked otherwise.
   if (o.assetId && !o.deviceId) return 'none';
   // A device shown by a picture keeps its label off the picture.
-  if (o.assetId && o.deviceId) return r?.labels && r.labels !== 'face' ? r.labels : 'right';
+  if ((o.assetId || (project && faceAssetId(project, o))) && o.deviceId) return r?.labels && r.labels !== 'face' ? r.labels : 'right';
   return r?.labels ?? 'face';
 }
 
@@ -308,7 +325,7 @@ export function syncRacks(project: Project) {
     const labs = new Map<Id, [number, number]>();
     for (const o of pg.objects) {
       if (o.kind !== 'rackunit' || !o.rackId || !racks.has(o.rackId)) continue;
-      const side = labelSideOf(racks.get(o.rackId), o);
+      const side = labelSideOf(racks.get(o.rackId), o, project);
       if (side !== 'left' && side !== 'right') continue;
       const w = sideLabelWidth(unitLabelLines(project, o));
       const cur = labs.get(o.rackId) ?? [0, 0];
@@ -353,4 +370,15 @@ export function syncRacks(project: Project) {
 
 export function isRackish(o: PageObject): boolean {
   return o.kind === 'rack' || o.kind === 'rackunit';
+}
+
+const assetMapCache = new WeakMap<object, { assets: object; map: Record<string, Asset> }>();
+/** The project's assets plus the models' face pictures (under `face:<defId>`), for drawing on screen. */
+export function allAssets(project: Project): Record<string, Asset> {
+  const c = assetMapCache.get(project.blockDefs);
+  if (c && c.assets === project.assets) return c.map;
+  const map: Record<string, Asset> = { ...project.assets };
+  for (const d of Object.values(project.blockDefs)) if (d.rack?.face) map[FACE_ASSET + d.id] = d.rack.face;
+  assetMapCache.set(project.blockDefs, { assets: project.assets, map });
+  return map;
 }

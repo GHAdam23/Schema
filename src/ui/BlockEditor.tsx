@@ -11,6 +11,9 @@ import { getState, setState, toast, useStore } from '../state/store';
 import { projectCopiesOf } from '../model/project';
 import { saveInstanceDef, saveProjectDef, upsertLibraryDef } from '../state/actions';
 import { blockFor } from '../model/blockGeometry';
+import { pickFile } from '../io/files';
+import { importMediaFile, MEDIA_ACCEPT } from '../io/importMedia';
+import { FaceThumb } from './LibraryPanel';
 
 type Col = 'left' | 'right';
 const COLS: Col[] = ['left', 'right'];
@@ -862,6 +865,32 @@ function RackSizeFields({ rack, onChange }: { rack: BlockDef['rack']; onChange: 
           Depth (in)
           <input type="number" min={0} max={60} step={0.25} placeholder="—" value={rack!.depth ?? ''} onChange={(e) => onChange({ ...rack!, depth: num(e.target.value) })} />
         </label>
+      )}
+      {mount !== 'none' && (
+        <div className="be-face" title="A picture of the front panel, shown on this model's rack units and in the library">
+          <span>Face picture</span>
+          {rack!.face && <FaceThumb asset={rack!.face} />}
+          <button
+            type="button"
+            onClick={async () => {
+              const f = await pickFile(MEDIA_ACCEPT);
+              if (!f) return;
+              try {
+                const r = await importMediaFile(f);
+                onChange({ ...rack!, face: r.asset });
+              } catch (e) {
+                toast(`Could not import ${f.name}: ${(e as Error).message}`, 'error', 7000);
+              }
+            }}
+          >
+            {rack!.face ? 'Replace…' : 'Choose…'}
+          </button>
+          {rack!.face && (
+            <button type="button" onClick={() => onChange({ ...rack!, face: undefined })}>
+              Remove
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

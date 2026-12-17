@@ -244,7 +244,9 @@ export function RackUnitSection({ s, o }: { s: AppState; o: RackUnitObj }) {
   const lib = s.library.find((l) => l.id === def.libraryId);
   const libSp = lib ? rackSpecOf(lib) : null;
   const key = (x: typeof sp) => JSON.stringify([x.set, x.ru, x.width, x.depth, x.width === 'custom' ? [x.w, x.h] : 0]);
-  const differs = !!lib && key(libSp!) !== key(sp);
+  const differs = !!lib && (key(libSp!) !== key(sp) || (lib.rack?.face?.data ?? '') !== (def.rack?.face?.data ?? ''));
+  const modelFace = def.rack?.face;
+  const shown = o.assetId ? s.project.assets[o.assetId] : modelFace;
   return (
     <div className="section">
       <div className="section-title">Rack unit</div>
@@ -309,13 +311,51 @@ export function RackUnitSection({ s, o }: { s: AppState; o: RackUnitObj }) {
       <LabelGroup s={s} o={o} />
       <Group title="Face">
         <div className="btnrow small">
-          <button title="Show a picture of the front panel (PNG, JPG, PDF or SVG, cropped to the panel) instead of the drawn face" onClick={() => void pickFacePicture(o.id)}>
-            {o.assetId ? 'Replace picture…' : 'Use a picture…'}
+          <button title="Show a picture of the front panel (PNG, JPG, PDF or SVG, cropped to the panel) instead of the drawn face — on this unit only" onClick={() => void pickFacePicture(o.id)}>
+            {o.assetId ? 'Replace picture…' : modelFace ? 'Own picture…' : 'Use a picture…'}
           </button>
           {o.assetId && (
-            <button onClick={() => patch((u) => delete u.assetId, 'Remove face picture')}>Drawn face</button>
+            <button onClick={() => patch((u) => delete u.assetId, 'Remove face picture')}>{modelFace ? "Model's picture" : 'Drawn face'}</button>
           )}
         </div>
+        {o.assetId && s.project.assets[o.assetId] && (
+          <div className="btnrow small">
+            <button
+              title={`Every ${def.model || 'unit of this model'} without its own picture shows it; Save to library keeps it for future projects (and shows it in the library)`}
+              onClick={() => {
+                const a = s.project.assets[o.assetId!];
+                setRackSpec(def.id, { face: a });
+                nextLabel('Use the model picture');
+                patchObjects([o.id], (t) => void (t.kind === 'rackunit' && delete t.assetId));
+              }}
+            >
+              Use for every {def.model || 'unit of this model'}
+            </button>
+          </div>
+        )}
+        {!o.assetId && modelFace && (
+          <div className="btnrow small">
+            <span className="muted">Picture from the model{lib?.rack?.face ? ' (library)' : ''}.</span>
+            <button title="Remove the picture from this model (all its units go back to the drawn face)" onClick={() => setRackSpec(def.id, { face: undefined })}>
+              Remove from model
+            </button>
+          </div>
+        )}
+        {shown && (
+          <div className="fieldgroup">
+            <span className="seg">
+              <button className={o.faceFit !== 'fit' ? 'active' : ''} title="Stretched to fill the panel" onClick={() => patch((u) => delete u.faceFit, 'Picture: stretch')}>
+                Stretch
+              </button>
+              <button className={o.faceFit === 'fit' ? 'active' : ''} title="Kept in proportion, centred" onClick={() => patch((u) => (u.faceFit = 'fit'), 'Picture: keep proportions')}>
+                Keep proportions
+              </button>
+            </span>
+            <label title="Size of the picture on the panel, centred (100% = fills the space)">
+              Size <NumberField min={10} max={100} step={5} width={52} value={o.faceScale ?? 100} onCommit={(v) => patch((u) => (v >= 100 ? delete u.faceScale : (u.faceScale = v)), 'Picture size')} /> %
+            </label>
+          </div>
+        )}
         <PictureHint sp={unitSpec(s.project, o)} />
         <div className="fieldgroup">
           <label>
@@ -350,7 +390,7 @@ async function pickFacePicture(id: string) {
 /** Where a unit's label goes: on its face, beside the rack, or nowhere. */
 function LabelGroup({ s, o }: { s: AppState; o: RackUnitObj }) {
   const rack = o.rackId ? currentPage(s).objects.find((x): x is RackObj => x.id === o.rackId && x.kind === 'rack') : undefined;
-  const cur = labelSideOf(rack, o);
+  const cur = labelSideOf(rack, o, s.project);
   const set = (v: RackLabelSide | undefined) => {
     nextLabel('Unit label position');
     patchObjects([o.id], (t) => {

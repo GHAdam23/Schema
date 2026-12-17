@@ -1,7 +1,8 @@
 // Project notes / punch list: short notes that remember what on which page they're about.
-import type { Id, Note, NoteRef, Project } from '../model/types';
+import type { Id, Note, NoteRef, Page, Project } from '../model/types';
+import { objBounds } from '../model/geom';
 import { newId } from '../model/ids';
-import { blockFor, findPort } from '../model/blockGeometry';
+import { blockFor, findPort, portAnchor } from '../model/blockGeometry';
 import { currentPage, getState, nextLabel, setState, updateProject } from './store';
 import { describeConnection, describeObject } from './actions';
 
@@ -124,4 +125,50 @@ export function notesText(project: Project, notes: Note[]): string {
       return `${n.done ? '[x]' : '[ ]'} ${n.text}${refs.length ? `  (${refs.join('; ')})` : ''}`;
     })
     .join('\n');
+}
+
+/**
+ * Where note markers go on a page: one per noted thing (open notes only) — a block's or shape's
+ * top-right corner, a port's row end, the middle of a line's longest run.
+ */
+export function noteMarkers(project: Project, page: Page, routes: Map<Id, { pts: { x: number; y: number }[] }>): { key: string; x: number; y: number; noteIds: Id[] }[] {
+  const out = new Map<string, { key: string; x: number; y: number; noteIds: Id[] }>();
+  for (const n of project.notes ?? []) {
+    if (n.done) continue;
+    for (const r of n.refs) {
+      if (r.pageId !== page.id || !r.id) continue;
+      const key = r.id + (r.portId ? ':' + r.portId : '');
+      const have = out.get(key);
+      if (have) {
+        if (!have.noteIds.includes(n.id)) have.noteIds.push(n.id);
+        continue;
+      }
+      let at: { x: number; y: number } | null = null;
+      const o = page.objects.find((x) => x.id === r.id);
+      if (o && r.portId && o.kind === 'block') {
+        const a = portAnchor(project, o, r.portId);
+        // Just inside the row, at its outer end (clear of the line leaving it).
+        if (a) at = { x: a.x - a.dir[0] * 4 * o.scale, y: a.y - 3.2 * o.scale };
+      } else if (o) {
+        const b = objBounds(project, o);
+        at = { x: b.x + b.w, y: b.y };
+      } else {
+        const rt = routes.get(r.id);
+        if (rt && rt.pts.length > 1) {
+          let best = 0;
+          let len = -1;
+          for (let i = 0; i < rt.pts.length - 1; i++) {
+            const l = Math.hypot(rt.pts[i + 1].x - rt.pts[i].x, rt.pts[i + 1].y - rt.pts[i].y);
+            if (l > len) [len, best] = [l, i];
+          }
+          // A quarter along (the label sits in the middle), just beside the line.
+          const [p, q] = [rt.pts[best], rt.pts[best + 1]];
+          const horiz = Math.abs(q.y - p.y) < Math.abs(q.x - p.x);
+          at = { x: p.x + (q.x - p.x) * 0.25 + (horiz ? 0 : 6), y: p.y + (q.y - p.y) * 0.25 - (horiz ? 6 : 0) };
+        }
+      }
+      if (at) out.set(key, { key, ...at, noteIds: [n.id] });
+    }
+  }
+  return [...out.values()];
 }
