@@ -161,7 +161,7 @@ export function Toolbar() {
                     ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
                     ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
                     null,
-                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'prints and exports stay black on white', toggleTheme],
                   ]
                 : [
                     ['Project settings…', 'signals, text sizes, fonts', () => setState({ modal: { kind: 'projectSettings' } })],
@@ -170,7 +170,7 @@ export function Toolbar() {
                     ['Backups…', '', () => setState({ modal: { kind: 'backups' } })],
                     ['App preferences…', '', () => setState({ modal: { kind: 'prefs' } })],
                     null,
-                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'the page stays white', toggleTheme],
+                    [prefs.theme === 'dark' ? 'Light mode' : 'Dark mode', 'prints and exports stay black on white', toggleTheme],
                   ]
             }
           />
@@ -239,7 +239,6 @@ export function Toolbar() {
           title="A line dragged from a port and let go on empty space ends in an open (severed) end: the far end isn't known yet. Drag several selected ports to give each one."
           onClick={() => setLooseEnd('open')}
         />
-        <Btn icon="list" label="List" title="Loose ends: tags and open ends whose connection isn't complete yet; ones with the same line label are highlighted" onClick={() => window.dispatchEvent(new CustomEvent('schema:loose'))} />
       </Section>
       </>
       )}

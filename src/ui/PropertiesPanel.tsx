@@ -35,6 +35,7 @@ import { DEFAULT_LINE } from '../model/defaults';
 import { fitTextBox, textBoxOf, textLayoutBox, titleBlockObjects } from '../render/buildPage';
 import { devicePages, tagDirection, tagPartner, tagRowFit, tagTargetPage, tagText } from '../model/tags';
 import { nextLabel } from '../state/store';
+import { sameResizable } from '../model/geom';
 import { connSignal } from '../model/signals';
 import { setPage, makeSeparateDevice, revertInstanceDef, setHiddenPorts, describeObject, describeConnection, addOpenEnds, openEndToTag, OPEN_END_COLOR, addTagPartner, offerLooseLink } from '../state/actions';
 import { blockFor, panelPartner } from '../model/blockGeometry';
@@ -91,6 +92,7 @@ export function PropertiesPanel() {
           <div className="section-title">
             {objs.length} object(s), {conns.length} line(s){bundles.length ? `, ${bundles.length} snake(s)` : ''}
           </div>
+          {nSel === objs.length && sameResizable(objs) && <MultiSize objs={objs as BoxObj[]} />}
           {conns.length + bundles.length > 0 && (
             <>
               <div className="sub">
@@ -756,6 +758,32 @@ function TagSection({ s, o }: { s: AppState; o: TagObj }) {
         <FillEditor value={o.fill} onChange={(f) => patch((t) => (t.fill = f))} />
       </Group>
     </div>
+  );
+}
+
+/** Width / height for several shapes of one kind: blank when they differ; typing sets them all. */
+function MultiSize({ objs }: { objs: BoxObj[] }) {
+  const same = (k: 'w' | 'h') => (objs.every((o) => Math.abs(o[k] - objs[0][k]) < 0.01) ? Math.round(objs[0][k] * 100) / 100 : undefined);
+  const set = (k: 'w' | 'h', v: number) => {
+    if (!(v > 0)) return;
+    nextLabel(`${k === 'w' ? 'Width' : 'Height'} of ${objs.length} shapes`);
+    patchObjects(
+      objs.map((o) => o.id),
+      (t) => void (isBox(t) && (t[k] = Math.max(6, v))),
+    );
+  };
+  return (
+    <>
+      <div className="sub">Size of all {objs.length} — type a number, or drag any one's handles</div>
+      <div className="grid4">
+        <Field label="W">
+          <NumberField step={1} value={same('w') ?? ''} placeholder="mixed" onCommit={(v) => set('w', v)} />
+        </Field>
+        <Field label="H">
+          <NumberField step={1} value={same('h') ?? ''} placeholder="mixed" onCommit={(v) => set('h', v)} />
+        </Field>
+      </div>
+    </>
   );
 }
 

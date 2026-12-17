@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import type { BlockDef, RackAccessory } from '../model/types';
+import type { Asset, BlockDef, RackAccessory } from '../model/types';
 import { ACCESSORY_NAMES } from '../model/rack';
 import { currentPage, getState, setState, toast, useStore } from '../state/store';
 import { deleteLibraryDef, placeBlock, placeInstance, renameDevice, setLibrary, setPage, upsertLibraryDef } from '../state/actions';
@@ -209,6 +209,7 @@ function LibraryTab() {
             <div className="meta">
               {d.panel ? `patch panel · ${d.panel.rows}×${d.panel.cols} = ${d.left.length} ports` : `${d.left.length} in · ${d.right.length} out`}
             </div>
+            {d.rack?.face && <FaceThumb asset={d.rack.face} />}
           </div>
         ))}
         {!list.length && <div className="empty">No blocks match.</div>}
@@ -371,4 +372,11 @@ function DeviceName({ id, name }: { id: string; name: string }) {
       {name || <i className="warntext">add friendly name</i>}
     </div>
   );
+}
+
+/** A model's front-panel picture, small (library list, block editor). */
+export function FaceThumb({ asset }: { asset: Asset }) {
+  const src = asset.preview ?? asset;
+  if (src.mime === 'application/pdf') return null;
+  return <img className="facethumb" src={`data:${src.mime};base64,${src.data}`} alt="Front panel" draggable={false} />;
 }

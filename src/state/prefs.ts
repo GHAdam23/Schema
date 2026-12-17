@@ -16,7 +16,7 @@ export interface Prefs {
   backupsToKeep: number;
   /** What a line dragged from a port and let go on empty space ends in: a reference tag or an open end. */
   looseEnd: 'tag' | 'open';
-  /** App colours: light (default) or dark. The page itself always stays white paper. */
+  /** App colours: light (default) or dark (the page is shown dark too; prints and PDFs stay black on white). */
   theme: 'light' | 'dark';
 }
 

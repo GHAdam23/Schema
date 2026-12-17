@@ -19,6 +19,8 @@ import {
   labelSideOf,
   rackOf,
   unitLabelLines,
+  assetById,
+  faceAssetId,
 } from '../model/rack';
 import { ellipsePath, drawImage, drawTextIn } from './buildPage';
 import { roundConnector, smallConnector } from '../model/panel';
@@ -211,18 +213,29 @@ export function drawRackUnit(out: DLItem[], project: Project, o: RackUnitObj, pa
     return;
   }
   const rack = page ? rackOf(page, o) : undefined;
-  const side = labelSideOf(rack, o);
-  if (o.assetId) {
-    // An imported picture of the front panel, stretched to the unit's space.
+  const side = labelSideOf(rack, o, project);
+  const face = faceAssetId(project, o);
+  if (face) {
+    // A picture of the front panel (the unit's own, or its model's): stretched to the unit's space,
+    // or kept in proportion; either way at faceScale % of the space, centred.
     if (o.fill) out.push({ t: 'rect', ...b, fill: o.fill, stroke: null });
-    drawImage(out, project, { id: o.id, kind: 'image', assetId: o.assetId, x: b.x, y: b.y, w: b.w, h: b.h, border: null });
+    const a = assetById(project, face);
+    const sc = Math.min(100, Math.max(10, o.faceScale ?? 100)) / 100;
+    let w = b.w * sc;
+    let h = b.h * sc;
+    if (o.faceFit === 'fit' && a && a.w > 0 && a.h > 0) {
+      const f = Math.min(w / a.w, h / a.h);
+      w = a.w * f;
+      h = a.h * f;
+    }
+    drawImage(out, project, { id: o.id, kind: 'image', assetId: face, x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h, border: null });
     out.push({ t: 'rect', ...b, fill: null, stroke: THIN });
   } else {
     out.push({ t: 'rect', ...b, fill: o.fill ?? '#ffffff', stroke: LINE });
     if (full) earScrews(out, b, sp.ru, k);
   }
   const lines = unitLabelLines(project, o);
-  const pdef = !o.assetId ? unitDef(project, o) : undefined;
+  const pdef = !face ? unitDef(project, o) : undefined;
   if (pdef?.panel) {
     // Patch panel face: rough cut-outs on a grid (circles for round connectors, rectangles otherwise);
     // the label, if on the face, in a strip at the left.

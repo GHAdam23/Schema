@@ -21,6 +21,10 @@ import {
 } from '../model/routing';
 import { buildPage, calloutTip, withLabelT, fitTextBox, textLayoutBox, type TextBox, labelBox, labelBoxes, labelTAt, naturalTextSize, TEXT_PAD, textBoxOf } from '../render/buildPage';
 import { SvgItems } from '../render/SvgRender';
+import { NoteMarkers, NotePopup } from './NotesPanel';
+import { sameResizable } from '../model/geom';
+import { allAssets } from '../model/rack';
+import { noteMarkers } from '../state/notes';
 import { checkpoint, currentPage, labelLast, revertToCheckpoint, nextLabel, dropCheckpointIfUnchanged, getState, setState, updateProject, useStore } from '../state/store';
 import {
   addCallout,
@@ -44,6 +48,7 @@ import {
   connect,
   connectPairs,
   describeObject,
+  kindName,
   connectionWarnings,
   jumpToTag,
   patchBundles,
@@ -90,7 +95,7 @@ type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 type Drag =
   | { t: 'marquee'; start: Pt; cur: Pt; base: Id[]; touch: boolean; enclose?: boolean }
   | { t: 'move'; start: Pt; ids: Id[]; orig: Map<Id, Pt>; moved: boolean; clickId: Id | null; additive: boolean; wasSelected: boolean; carry: Carry; units?: Map<Id, { rackId: Id | null; u: number; slot: number; x: number; y: number; at?: Pt }> }
-  | { t: 'resize'; id: Id; handle: Handle; start: Pt; orig: PageObject; origSize: { w: number; h: number } }
+  | { t: 'resize'; id: Id; handle: Handle; start: Pt; orig: PageObject; origSize: { w: number; h: number }; others?: { orig: PageObject; origSize: { w: number; h: number } }[] }
   | { t: 'rotate'; id: Id; c: Pt; start: number; orig: number }
   | { t: 'tail'; id: Id }
   /** Dragging one end of a drawn line/arrow; `fixed` is the other end. `fresh`: being drawn now. */
@@ -197,6 +202,8 @@ export function Canvas() {
   const [view, setView] = useState<View>({ z: 1, px: 40, py: 40 });
   const viewRef = useRef(view);
   viewRef.current = view;
+  const [notePop, setNotePop] = useState<{ at: { x: number; y: number }; noteIds: string[] } | null>(null);
+  const closeNotePop = useCallback(() => setNotePop(null), []);
   const dragRef = useRef<Drag | null>(null);
   const [drag, setDragState] = useState<Drag | null>(null);
   const setDrag = (d: Drag | null) => {
@@ -348,6 +355,13 @@ export function Canvas() {
       setEditing(null);
       return;
     }
+    // A note marker (either mode): open its little popup.
+    const mark = (e.target as Element).closest?.('[data-hit="note"]') as HTMLElement | null;
+    if (mark && e.button === 0) {
+      const m = noteMarkers(getState().project, currentPage(), routes).find((x) => x.key === mark.dataset.key);
+      if (m) setNotePop({ at: { x: e.clientX, y: e.clientY }, noteIds: m.noteIds });
+      return;
+    }
     const p = toPage(e.clientX, e.clientY);
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     if (getState().mode === 'view') {
@@ -440,12 +454,20 @@ export function Canvas() {
       return;
     }
     if (hit.hit === 'handle') {
-      const id = s.selection[0];
+      const id = hit.id ?? s.selection[0];
       const o = pg.objects.find((x) => x.id === id);
       if (!o) return;
-      checkpoint('Resize ' + describeObject(s.project, o));
+      const sel = pg.objects.filter((x) => s.selection.includes(x.id));
+      const multi = sameResizable(sel);
+      checkpoint(multi ? `Resize ${sel.length} ${kindName(o).toLowerCase()}s` : 'Resize ' + describeObject(s.project, o));
       const b = localBox(s.project, o);
-      setDrag({ t: 'resize', id, handle: hit.handle as Handle, start: p, orig: o, origSize: { w: b.w, h: b.h } });
+      const others = multi
+        ? sel.filter((x) => x.id !== id).map((x) => {
+            const bx = localBox(s.project, x);
+            return { orig: x, origSize: { w: bx.w, h: bx.h } };
+          })
+        : undefined;
+      setDrag({ t: 'resize', id, handle: hit.handle as Handle, start: p, orig: o, origSize: { w: b.w, h: b.h }, others });
       return;
     }
     if (hit.hit === 'connEnd') {
@@ -1159,22 +1181,37 @@ export function Canvas() {
     const r = normRect({ x: x1, y: y1 }, { x: x2, y: y2 });
     r.w = Math.max(6, r.w);
     r.h = Math.max(6, r.h);
-    // Keep the opposite side fixed on the page: place the new centre through the rotation.
-    const cp = rotatePt({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, c0, rot);
-    const nx = cp.x - r.w / 2;
-    const ny = cp.y - r.h / 2;
+    // The same change for every other selected shape of the kind, each held at its own opposite side.
+    const dw = r.w - b.w;
+    const dh = r.h - b.h;
+    const place = new Map<Id, { x: number; y: number; w: number; h: number; o: PageObject }>();
+    const put = (ob: PageObject, bb: { x: number; y: number; w: number; h: number }, rr: { x: number; y: number; w: number; h: number }) => {
+      // Keep the opposite side fixed on the page: place the new centre through the rotation.
+      const ro = rotOf(ob);
+      const cp = rotatePt({ x: rr.x + rr.w / 2, y: rr.y + rr.h / 2 }, { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 }, ro);
+      place.set(ob.id, { x: cp.x - rr.w / 2, y: cp.y - rr.h / 2, w: rr.w, h: rr.h, o: ob });
+    };
+    put(o, b, r);
+    for (const ot of d.others ?? []) {
+      const ob = { x: ot.orig.x, y: ot.orig.y, w: ot.origSize.w, h: ot.origSize.h };
+      const w = Math.max(6, ob.w + dw);
+      const hh = Math.max(6, ob.h + dh);
+      put(ot.orig, ob, { x: h.includes('w') ? ob.x + ob.w - w : ob.x, y: h.includes('n') ? ob.y + ob.h - hh : ob.y, w, h: hh });
+    }
     patchObjects(
-      [d.id],
+      [...place.keys()],
       (t) => {
-        if (!isBox(t)) return;
-        if (t.kind === 'callout' && o.kind === 'callout') {
+        const q = place.get(t.id);
+        if (!q || !isBox(t)) return;
+        const o0 = q.o;
+        if (t.kind === 'callout' && o0.kind === 'callout') {
           // The pointer's tip stays where it is.
-          t.tail = { x: Math.round(o.x + o.tail.x - nx), y: Math.round(o.y + o.tail.y - ny) };
+          t.tail = { x: Math.round(o0.x + o0.tail.x - q.x), y: Math.round(o0.y + o0.tail.y - q.y) };
         }
-        t.x = nx;
-        t.y = ny;
-        t.w = r.w;
-        t.h = r.h;
+        t.x = q.x;
+        t.y = q.y;
+        t.w = q.w;
+        t.h = q.h;
       },
       false,
     );
@@ -1398,7 +1435,7 @@ export function Canvas() {
           <g className="page-paper">
             <rect x={0} y={0} width={size.w} height={size.h} fill="#fff" filter="url(#pageShadow)" />
             {prefs.showGrid && <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="url(#grid)" />}
-            <SvgItems items={items} assets={project.assets} />
+            <SvgItems items={items} assets={allAssets(project)} />
             {viewing && <ViewHighlight project={project} page={page} routes={routes} selection={selSet} selectedPorts={selectedPorts} z={z} />}
           </g>
           <Overlay
@@ -1416,6 +1453,7 @@ export function Canvas() {
             elsewhere={elsewhere}
             tailHover={tailHover}
           />
+          <NoteMarkers project={project} page={page} routes={routes} z={z} />
           {preview && <path d={preview} fill="none" stroke={previewWarn.length ? '#d97706' : '#2563eb'} strokeWidth={1 / z} strokeDasharray={`${4 / z} ${3 / z}`} pointerEvents="none" />}
           {drag?.t === 'marquee' && (
             <rect
@@ -1453,6 +1491,7 @@ export function Canvas() {
       {previewWarn.length > 0 && <div className="canvas-hint warn">{previewWarn.join(' ')}</div>}
       {viewing && <div className="view-badge">View mode — click a cable to follow it · double-click a tag to go to its other end</div>}
       {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} />}
+      {notePop && <NotePopup at={notePop.at} noteIds={notePop.noteIds} onClose={closeNotePop} />}
       {editing && <InlineEditor key={JSON.stringify(editing)} editing={editing} view={view} onDone={() => setEditing(null)} />}
     </div>
   );
@@ -2103,6 +2142,8 @@ function Overlay(props: {
           )),
         )}
       {selectedObjs.length === 1 && !viewing && <Handles project={project} o={selectedObjs[0]} z={z} />}
+      {/* Several shapes of one type: handles on each; dragging one resizes them all alike. */}
+      {selectedObjs.length > 1 && !viewing && sameResizable(selectedObjs) && selectedObjs.map((o) => <Handles key={o.id} project={project} o={o} z={z} rotate={false} />)}
     </g>
   );
 }
@@ -2127,7 +2168,7 @@ function segCursor(r: ResolvedRoute, i: number) {
 
 const HANDLE_CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 
-function Handles({ project, o, z }: { project: Project; o: PageObject; z: number }) {
+function Handles({ project, o, z, rotate = true }: { project: Project; o: PageObject; z: number; rotate?: boolean }) {
   if (o.kind === 'tag' || o.kind === 'rackunit') return null;
   if (o.kind === 'line')
     return (
@@ -2158,7 +2199,7 @@ function Handles({ project, o, z }: { project: Project; o: PageObject; z: number
   const topC = at(b.x + b.w / 2, b.y);
   return (
     <g>
-      {!fixedShape && (
+      {!fixedShape && rotate && (
         <>
           <line x1={topC.x} y1={topC.y} x2={rotH.x} y2={rotH.y} stroke="#2563eb" strokeWidth={1 / z} pointerEvents="none" />
           <circle data-hit="rotate" data-id={o.id} cx={rotH.x} cy={rotH.y} r={4 / z} fill="#fff" stroke="#2563eb" strokeWidth={1 / z} style={{ cursor: 'grab' }}>
@@ -2173,6 +2214,7 @@ function Handles({ project, o, z }: { project: Project; o: PageObject; z: number
           <rect
             key={h}
             data-hit="handle"
+            data-id={o.id}
             data-handle={h}
             x={q.x - hs / 2}
             y={q.y - hs / 2}

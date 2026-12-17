@@ -115,3 +115,9 @@ export function insideObj(project: Project, o: PageObject, p: Pt, pad = 0): bool
   const q = toLocal(project, o, p);
   return q.x >= b.x - pad && q.x <= b.x + b.w + pad && q.y >= b.y - pad && q.y <= b.y + b.h + pad;
 }
+
+/** Kinds that resize as a free box (several of one kind resize together). */
+const MULTI_RESIZE = new Set<PageObject['kind']>(['rect', 'ellipse', 'text', 'container', 'callout', 'image']);
+export function sameResizable(objs: PageObject[]) {
+  return objs.length > 1 && MULTI_RESIZE.has(objs[0].kind) && objs.every((o) => o.kind === objs[0].kind);
+}

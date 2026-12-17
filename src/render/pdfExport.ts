@@ -1,3 +1,4 @@
+import { assetById } from '../model/rack';
 import {
   PDFDocument,
   rgb,
@@ -78,7 +79,7 @@ export async function exportPdf(project: Project, pageIndices: number[]): Promis
   const getImage = async (id: string) => {
     let im = images.get(id);
     if (!im) {
-      const a = project.assets[id];
+      const a = assetById(project, id);
       if (!a) return null;
       const bytes = b64ToBytes(a.data);
       if (a.mime === 'application/pdf') {

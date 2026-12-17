@@ -51,6 +51,8 @@ export interface RackSpec {
   /** Not rack-mount: real width and height, inches. */
   w?: number;
   h?: number;
+  /** A picture of the front panel, kept with the model (library and project): units without their own picture show it. */
+  face?: Asset;
 }
 
 export type RackAccessory = 'blank' | 'brush' | 'vent' | 'shelf' | 'drawer';
@@ -260,6 +262,9 @@ export interface RackUnitObj extends ObjBase {
   accessory?: RackAccessory;
   /** An imported image / PDF / SVG drawn as the unit's face (an image-only unit, or a device's face picture). */
   assetId?: Id;
+  /** Face picture: stretched to fill the space (default) or kept in proportion, and how big (% of the space, centred). */
+  faceFit?: 'fit';
+  faceScale?: number;
   /** Where its label goes (default: the rack's setting; side for a device with a face picture). */
   labelSide?: RackLabelSide;
   /** Own size (accessories and image faces); devices take theirs from their model. */
